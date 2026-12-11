@@ -32,7 +32,7 @@ class Element {
 function text(value, parent = new Element()) {
   return {nodeType: 3, nodeValue: value, parentElement: parent, isConnected: true};
 }
-function fixture() {
+function fixture(extraNodes = []) {
   const label = text('Settings');
   const file = text('Editing foo.js');
   const greeting = text('Hi Alice, what can we get done today?');
@@ -45,7 +45,7 @@ function fixture() {
   const response = new Element('div', {'aria-label':'Agent response'});
   const prose = text('Settings', response);
   const button = text('Copy', new Element('button', {}, response));
-  const nodes = [label,file,greeting,ago,tooltip,user,code,input,title,response,prose,button];
+  const nodes = [label,file,greeting,ago,tooltip,user,code,input,title,response,prose,button,...extraNodes];
   const document = {
     readyState: 'complete', documentElement:{lang:'en'},
     createTreeWalker() { let i = 0; return {nextNode: () => nodes[i++] || null}; }
@@ -65,6 +65,41 @@ function inject(f, code) {
   const locale = JSON.parse(fs.readFileSync(path.join(root,'locales',code+'.json'),'utf8'));
   vm.runInContext(template.replace('/*__AGY_LOCALE__*/', JSON.stringify(locale)), f.context);
   return locale;
+}
+for (const code of Object.keys(index)) {
+  const keys = ['API Keys', 'Gemini API Key', 'Enter API key', 'Gemini Models',
+    'Claude and GPT models', 'Weekly Limit Remaining', 'Five Hour Limit Remaining',
+    'your Google AI Studio key', 'to use Gemini models at API pricing for chats on this computer.'];
+  const labels = keys.map(key => text(key));
+  const duration = {
+    'zh-CN': '1小时', 'zh-TW': '1 小時', ja: '1 時間', ko: '1시간',
+    es: '1 hora', fr: '1\u00a0heure', de: '1 Stunde', ru: '1 час', 'pt-BR': '1 hora'
+  }[code];
+  const weekly = text('You have used some of your weekly limit, it will fully refresh in 1 hour.');
+  const fiveHour = text('You have used some of your 5-hour limit, it will fully refresh in 1 hour.');
+  const unsupported = text('You have used some of your weekly limit, it will fully refresh in 1 hour plus an unknown delay.');
+  const user = text(weekly.nodeValue, new Element('div', {'data-testid':'user-message-bubble'}));
+  const f = fixture([...labels, weekly, fiveHour, unsupported, user]);
+  const locale = inject(f, code);
+  labels.forEach((node, i) => assert.equal(node.nodeValue, locale.phrases[keys[i]]));
+  assert.equal(weekly.nodeValue, locale.phrases.__pat_weekly_limit_refresh.replace('{0}', duration), code);
+  assert.equal(fiveHour.nodeValue, locale.phrases.__pat_five_hour_limit_refresh.replace('{0}', duration), code);
+  assert.equal(user.nodeValue, 'You have used some of your weekly limit, it will fully refresh in 1 hour.');
+  assert.equal(unsupported.nodeValue, 'You have used some of your weekly limit, it will fully refresh in 1 hour plus an unknown delay.');
+  // React replaces a translated countdown while the same overlay remains active.
+  weekly.nodeValue = 'You have used some of your weekly limit, it will fully refresh in 2 hours.';
+  f.callbacks[0]();
+  f.callbacks.at(-1)();
+  assert.notEqual(weekly.nodeValue, 'You have used some of your weekly limit, it will fully refresh in 2 hours.');
+  f.window.__antigravityZhSetLang('en');
+  assert.equal(weekly.nodeValue, 'You have used some of your weekly limit, it will fully refresh in 2 hours.');
+  labels.forEach((node, i) => assert.equal(node.nodeValue, keys[i]));
+  console.log('PASS API settings, limit countdown, update and English restoration:', code);
+}
+{
+  const countdown = text('You have used some of your weekly limit, it will fully refresh in 1 day, 2 hours, 3 minutes and 4 seconds.');
+  inject(fixture([countdown]), 'zh-CN');
+  assert.equal(countdown.nodeValue, '你已用掉部分每周额度，将在 1天2小时3分钟4秒钟后完全刷新。');
 }
 for (const code of Object.keys(index)) {
   const f = fixture(), locale = inject(f, code);

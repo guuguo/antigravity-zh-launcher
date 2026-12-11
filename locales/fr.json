@@ -616,7 +616,18 @@
     "Remote": "Distant",
     "Browsing data": "Données de navigation",
     "Overview": "Aperçu",
-    "Inline Actions": "Actions en ligne"
+    "Inline Actions": "Actions en ligne",
+    "API Keys": "Clés d’API",
+    "Gemini API Key": "Clé d’API Gemini",
+    "Enter API key": "Saisir la clé d’API",
+    "Gemini Models": "Modèles Gemini",
+    "Claude and GPT models": "Modèles Claude et GPT",
+    "Weekly Limit Remaining": "Limite hebdomadaire restante",
+    "Five Hour Limit Remaining": "Limite de cinq heures restante",
+    "your Google AI Studio key": "votre clé Google AI Studio",
+    "to use Gemini models at API pricing for chats on this computer.": "pour utiliser les modèles Gemini au tarif API dans les discussions sur cet ordinateur.",
+    "__pat_weekly_limit_refresh": "Vous avez utilisé une partie de votre limite hebdomadaire ; elle sera entièrement réinitialisée dans {0}.",
+    "__pat_five_hour_limit_refresh": "Vous avez utilisé une partie de votre limite de 5 heures ; elle sera entièrement réinitialisée dans {0}."
   },
   "greetings": [
     "Bonjour {name}, que faisons-nous aujourd’hui ?",

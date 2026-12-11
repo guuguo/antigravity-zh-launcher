@@ -7,6 +7,7 @@ set -euo pipefail
 
 # --lang is accepted before or after the subcommand. No flag means zh-CN.
 LANG_CODE="zh-CN"
+CDP_PORTS=(58321 58322 58323 58324 58325)
 ARGS=()
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -22,6 +23,24 @@ if [[ -f "$SELF_DIR/../locales/index.json" ]]; then
   ASSET_ROOT="$(cd "$SELF_DIR/.." && pwd)"
 else
   ASSET_ROOT="$SELF_DIR/agy-i18n"
+fi
+if [[ "${ARGS[0]:-}" == "--doctor" ]]; then
+  if [[ ${#ARGS[@]} -eq 2 && "${ARGS[1]}" == "--help" ]]; then
+    echo 'agy-zh --doctor [--lang <code>]  只读检查客户端、CDP、词库缓存和语言插件'
+    exit 0
+  fi
+  [[ ${#ARGS[@]} -eq 1 ]] || { echo '[错误] --doctor 不接受位置参数。' >&2; exit 1; }
+  # A broken locale index is itself a diagnostic result, including in a checkout.
+  if [[ -f "$SELF_DIR/../lib/doctor.py" ]]; then ASSET_ROOT="$SELF_DIR/.."; fi
+  if ! command -v python3 >/dev/null; then
+    echo '[异常] Python 3 缺失。建议执行  xcode-select --install'
+    exit 1
+  fi
+  if [[ ! -f "$ASSET_ROOT/lib/doctor.py" || ! -f "$ASSET_ROOT/lib/locale.py" ]]; then
+    echo '[异常] 诊断组件缺失。建议执行  curl -fsSL https://raw.githubusercontent.com/guuguo/antigravity-zh-launcher/main/install.sh | bash'
+    exit 1
+  fi
+  exec python3 -B "$ASSET_ROOT/lib/locale.py" doctor "$LANG_CODE" "$SELF_DIR/agy-zh" "${CDP_PORTS[@]}"
 fi
 META="$(python3 "$ASSET_ROOT/lib/locale.py" metadata "$LANG_CODE")" || exit 1
 IFS=$'\t' read -r APP_NAME COMMAND_NAME PLUGIN_NAME BUNDLE_ID <<< "$META"
@@ -288,7 +307,7 @@ run_cdp_watcher() {
   local nogui="$4"
 
   # AGY_ZH_WATCHER_MARKER=1 lets list_active_watcher_pids uniquely identify this launcher watcher.
-  AGY_ZH_WATCHER_MARKER=1 python3 - "$app_bundle" "$overlay_path" "$pid_file" "$nogui" <<'PY'
+  AGY_ZH_WATCHER_MARKER=1 python3 - "$app_bundle" "$overlay_path" "$pid_file" "$nogui" "${CDP_PORTS[@]}" <<'PY'
 import base64
 import hashlib
 import json
@@ -310,7 +329,7 @@ nogui = nogui_flag == "true"
 main_exe = os.path.join(app_bundle, "Contents", "MacOS", "Antigravity")
 ignored_types = {"worker", "service_worker", "shared_worker", "background_page"}
 swarm_host_re = re.compile(r"^swarm--swarm_board-[a-z0-9]{5}$")
-preferred_ports = list(range(58321, 58326))
+preferred_ports = list(map(int, sys.argv[5:]))
 no_proxy_opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
 stopping = False
@@ -827,6 +846,11 @@ cmd_start() {
     exit 1
   fi
 
+  local update_status=0
+  python3 "$ASSET_ROOT/lib/update.py" "$ASSET_ROOT" "$LANG_CODE" --auto || update_status=$?
+  if [[ "$update_status" == 10 ]]; then
+    exec bash "$SELF_DIR/agy-zh" --lang "$LANG_CODE" "${ARGS[@]+${ARGS[@]}}"
+  fi
   ensure_enhanced_overlay false
   stop_language_watchers
 
@@ -1018,7 +1042,9 @@ agy-zh - Antigravity 多语言无损界面与语言提示词联动启动器
 用法:
   agy-zh [start] [--nogui]   开启中文思考插件并启动 Antigravity 中文界面，退出后自动还原
   agy-zh stop                停止后台汉化监视器，并立即关闭中文思考插件
+  agy-zh update              检查并更新启动器、已安装语言的词库与插件
   agy-zh status              查看双入口、插件及监视进程状态
+  agy-zh --doctor            只读检查客户端、CDP、词库缓存和语言插件
   agy-zh prompt <on|off|status>
                              手动开启、关闭或查询中文思考提示词插件状态
   agy-zh build-overlay [--force]
@@ -1029,6 +1055,7 @@ agy-zh - Antigravity 多语言无损界面与语言提示词联动启动器
   语言: zh-CN zh-TW ja ko es fr de ru pt-BR
 
 环境变量:
+  AGY_ZH_AUTO_UPDATE        设为 0 可关闭启动时的每日自动更新
   AGY_ZH_OVERLAY_URL         自定义上游基础汉化 JS 地址
   AGY_ZH_DATA_DIR            自定义词库与覆盖脚本缓存目录（默认 ~/.local/bin）
   GEMINI_CONFIG_DIR          自定义 Gemini 配置目录（默认 ~/.gemini/config）
@@ -1056,6 +1083,12 @@ main() {
     prompt)
       shift || true
       cmd_prompt "$@"
+      ;;
+    update)
+      [[ $# -eq 1 ]] || { echo "[错误] update 不接受位置参数" >&2; exit 1; }
+      local update_status=0
+      python3 "$ASSET_ROOT/lib/update.py" "$ASSET_ROOT" "$LANG_CODE" || update_status=$?
+      [[ "$update_status" == 0 || "$update_status" == 10 ]] || return "$update_status"
       ;;
     build-overlay)
       shift || true

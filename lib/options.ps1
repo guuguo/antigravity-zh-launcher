@@ -1,7 +1,7 @@
 # Shared argument parser; compatible with Windows PowerShell 5.1 and PowerShell 7.
 function Read-AgyOptions {
     param([string[]]$Arguments, [string[]]$Switches = @(), [switch]$Runtime)
-    $result = @{ Lang = 'zh-CN'; Rest = @() }
+    $result = @{ Lang = 'zh-CN'; Help = $false; Rest = @() }
     for ($i = 0; $i -lt $Arguments.Count; $i++) {
         $arg = $Arguments[$i]
         if ($arg -in @('--lang', '-Lang')) {

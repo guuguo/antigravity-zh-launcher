@@ -98,17 +98,29 @@ function Ensure-BaseOverlay {
     }
 }
 
+function Get-AgyOverlayTextHash {
+    param([string]$Text)
+    $sha = [Security.Cryptography.SHA256]::Create()
+    try {
+        $hash = $sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($Text))
+        return [BitConverter]::ToString($hash).Replace('-', '').ToLowerInvariant()
+    } finally { $sha.Dispose() }
+}
+
 function Ensure-EnhancedOverlay {
     param([bool]$Force = $false)
     if (-not (Ensure-BaseOverlay -Refresh $Force)) {
         return $false
     }
     $baseHash = (Get-FileHash -Algorithm SHA256 -Path $BaseOverlayJs).Hash.ToLowerInvariant().Substring(0, 16)
-    $headerComment = "// antigravity-zh-launcher overlay: $OverlayVersion; base_sha256=$baseHash"
+    $headerPrefix = "// antigravity-zh-launcher overlay: $OverlayVersion; base_sha256=$baseHash; content_sha256="
     if (-not $Force -and (Test-Path $OverlayJs)) {
         try {
-            $firstLine = Get-Content -Path $OverlayJs -TotalCount 1 -Encoding UTF8 -ErrorAction SilentlyContinue
-            if ($firstLine -eq $headerComment) { return $true }
+            $cached = [IO.File]::ReadAllText($OverlayJs, [Text.Encoding]::UTF8) -csplit '\r?\n', 2
+            if ($cached.Count -eq 2) {
+                $body = ($cached[1] -csplit '\r?\n/\*__AGY_ZH_I18N_LAYER__\*/\r?\n', 2)[0].TrimEnd()
+                if ($cached[0] -ceq ($headerPrefix + (Get-AgyOverlayTextHash $body))) { return $true }
+            }
         } catch {}
     }
 
@@ -478,7 +490,24 @@ function Ensure-EnhancedOverlay {
         $js = $rawJs.Replace("`r`n", "`n")
     }
 
-    $finalContent = $headerComment + "`n" + $js.TrimEnd() + "`n"
+    # zh-CN keeps the upstream overlay; preserve current settings additions on legacy-anchor fallback.
+    $settingsKeys = @(
+        'API Keys', 'Gemini API Key', 'Enter API key', 'Gemini Models',
+        'Claude and GPT models', 'Weekly Limit Remaining', 'Five Hour Limit Remaining',
+        'your Google AI Studio key',
+        'to use Gemini models at API pricing for chats on this computer.'
+    )
+    $settingsLocale = [IO.File]::ReadAllText((Join-Path $PSScriptRoot '../locales/zh-CN.json'), [Text.Encoding]::UTF8) | ConvertFrom-Json
+    $settingsAnchor = 'const phrases = new Map(['
+    if ([regex]::Matches($js, [regex]::Escape($settingsAnchor)).Count -eq 1) {
+        $entries = foreach ($key in $settingsKeys) {
+            '    ' + (ConvertTo-Json -InputObject @($key, $settingsLocale.phrases.$key) -Compress) + ','
+        }
+        $js = $js.Replace($settingsAnchor, $settingsAnchor + "`n" + ($entries -join "`n"))
+    }
+
+    $body = $js.TrimEnd()
+    $finalContent = $headerPrefix + (Get-AgyOverlayTextHash $body) + "`n" + $body + "`n"
     $overlayDir = Split-Path -Parent $OverlayJs
     New-Item -ItemType Directory -Force -Path $overlayDir | Out-Null
     $tmpOverlay = Join-Path $overlayDir ('.antigravity-hans-overlay.' + [System.Guid]::NewGuid().ToString('N') + '.tmp')

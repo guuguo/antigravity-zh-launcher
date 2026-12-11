@@ -119,8 +119,94 @@ function Pause-GuiConsole {
     }
 }
 
+function Find-OriginalExe {
+    $candidates = @()
+    if ($env:LOCALAPPDATA) { $candidates += (Join-Path $env:LOCALAPPDATA 'Programs\Antigravity\Antigravity.exe') }
+    if (${env:ProgramFiles}) {
+        $candidates += (Join-Path ${env:ProgramFiles} 'Antigravity\Antigravity.exe')
+        $candidates += (Join-Path ${env:ProgramFiles} 'Google Antigravity\Antigravity.exe')
+    }
+    if (${env:ProgramFiles(x86)}) { $candidates += (Join-Path ${env:ProgramFiles(x86)} 'Antigravity\Antigravity.exe') }
+    foreach ($p in $candidates) {
+        if ($p -and (Test-Path $p)) { return $p }
+    }
+
+    try {
+        $wsh = New-Object -ComObject WScript.Shell
+        foreach ($dir in @(([Environment]::GetFolderPath('Desktop')), ([Environment]::GetFolderPath('Programs')))) {
+            if ([string]::IsNullOrWhiteSpace($dir)) { continue }
+            $lnk = Join-Path $dir 'Antigravity.lnk'
+            if (Test-Path $lnk) {
+                $target = $wsh.CreateShortcut($lnk).TargetPath
+                if ($target -and $target.EndsWith('\Antigravity.exe', [System.StringComparison]::OrdinalIgnoreCase) -and (Test-Path $target)) {
+                    return $target
+                }
+            }
+        }
+    } catch {}
+
+    foreach ($regPath in @(
+        'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*',
+        'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*',
+        'HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*'
+    )) {
+        try {
+            $items = Get-ItemProperty -Path $regPath -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -like '*Antigravity*' }
+            foreach ($item in $items) {
+                if (-not [string]::IsNullOrWhiteSpace($item.InstallLocation)) {
+                    $exeFromLoc = Join-Path $item.InstallLocation.Trim().Trim('"') 'Antigravity.exe'
+                    if (Test-Path $exeFromLoc) { return $exeFromLoc }
+                }
+                if (-not [string]::IsNullOrWhiteSpace($item.DisplayIcon)) {
+                    $exeFromIcon = ($item.DisplayIcon.Trim() -replace ',\s*-?\d+$', '').Trim().Trim('"')
+                    if ($exeFromIcon -and $exeFromIcon.EndsWith('\Antigravity.exe', [System.StringComparison]::OrdinalIgnoreCase) -and (Test-Path $exeFromIcon)) {
+                        return $exeFromIcon
+                    }
+                }
+            }
+        } catch {}
+    }
+
+    return $null
+}
+
 $InstallRoot = if ($PSScriptRoot) { Split-Path -Parent $PSScriptRoot } elseif ($env:LOCALAPPDATA) { Join-Path $env:LOCALAPPDATA 'antigravity-zh-launcher' } else { '.' }
 $LogsDir     = Join-Path $InstallRoot 'logs'
+$OverlayVersion = 'agy-zh-v9'
+$CdpPortCandidates = 58321..58325
+if ($script:RawArgs -contains '--doctor') {
+    $checkout = Split-Path -Parent $PSScriptRoot
+    $doctorRoot = if (Test-Path -LiteralPath (Join-Path $checkout 'lib/doctor.ps1')) {
+        $checkout
+    } else { Join-Path $PSScriptRoot 'agy-i18n' }
+    try {
+        foreach ($file in @('options.ps1', 'zh-overlay.ps1', 'doctor.ps1')) {
+            $path = Join-Path $doctorRoot "lib/$file"
+            if (-not (Test-Path -LiteralPath $path -PathType Leaf)) {
+                Write-Host '[异常] 诊断组件缺失。'
+                Write-Host '  建议执行  & ([scriptblock]::Create((irm https://raw.githubusercontent.com/guuguo/antigravity-zh-launcher/main/install.ps1)))'
+                exit 1
+            }
+            . $path
+        }
+        try {
+            $doctorOptions = Read-AgyOptions -Arguments $script:RawArgs -Runtime
+            if ($doctorOptions.Rest.Count -ne 1 -or $doctorOptions.Rest[0] -ne '--doctor') { throw 'Invalid doctor arguments.' }
+        } catch {
+            Write-Host '[异常] --doctor 参数无效。运行 agy-zh --help 查看用法。'
+            exit 1
+        }
+        if ($doctorOptions.Help) {
+            Write-Host 'agy-zh --doctor [--lang <code>]  只读检查客户端、CDP、词库缓存和语言插件'
+            exit 0
+        }
+        Add-Type -AssemblyName System.Net.Http
+        exit (Invoke-AgyDoctor -AssetRoot $doctorRoot -Launcher $PSCommandPath -Lang $doctorOptions.Lang -LogsDir $LogsDir -Engine $OverlayVersion -Ports $CdpPortCandidates)
+    } catch {
+        Write-Host '[异常] 无法完成只读自检，请检查启动器文件和目录权限。'
+        exit 1
+    }
+}
 $script:LogFile = Join-Path $LogsDir 'agy-zh.log'
 
 try {
@@ -146,7 +232,6 @@ $TagInfo = Resolve-ZhText '[\u4fe1\u606f]'
 $TagOk   = Resolve-ZhText '[\u6210\u529f]'
 $TagWarn = Resolve-ZhText '[\u63d0\u793a]'
 $TagErr  = Resolve-ZhText '[\u9519\u8bef]'
-$OverlayVersion = 'agy-zh-v8'
 $ShortcutName   = $meta.appName + '.lnk'
 $OverlayUrl     = if ($env:AGY_ZH_OVERLAY_URL) { $env:AGY_ZH_OVERLAY_URL } else { 'https://raw.githubusercontent.com/yuexps/Antigravity-Hans/main/resources/antigravity-hans-overlay.js' }
 $ConfigDir      = if ($env:GEMINI_CONFIG_DIR) { $env:GEMINI_CONFIG_DIR } else { Join-Path $env:USERPROFILE '.gemini\config' }
@@ -252,57 +337,6 @@ function Stop-PreviousLanguageWatchers {
 
 function Test-ActiveWatcher {
     return (@(Get-ActiveWatcherPids).Count -gt 0)
-}
-
-function Find-OriginalExe {
-    $candidates = @()
-    if ($env:LOCALAPPDATA) { $candidates += (Join-Path $env:LOCALAPPDATA 'Programs\Antigravity\Antigravity.exe') }
-    if (${env:ProgramFiles}) {
-        $candidates += (Join-Path ${env:ProgramFiles} 'Antigravity\Antigravity.exe')
-        $candidates += (Join-Path ${env:ProgramFiles} 'Google Antigravity\Antigravity.exe')
-    }
-    if (${env:ProgramFiles(x86)}) { $candidates += (Join-Path ${env:ProgramFiles(x86)} 'Antigravity\Antigravity.exe') }
-    foreach ($p in $candidates) {
-        if ($p -and (Test-Path $p)) { return $p }
-    }
-
-    try {
-        $wsh = New-Object -ComObject WScript.Shell
-        foreach ($dir in @(([Environment]::GetFolderPath('Desktop')), ([Environment]::GetFolderPath('Programs')))) {
-            if ([string]::IsNullOrWhiteSpace($dir)) { continue }
-            $lnk = Join-Path $dir 'Antigravity.lnk'
-            if (Test-Path $lnk) {
-                $target = $wsh.CreateShortcut($lnk).TargetPath
-                if ($target -and $target.EndsWith('\Antigravity.exe', [System.StringComparison]::OrdinalIgnoreCase) -and (Test-Path $target)) {
-                    return $target
-                }
-            }
-        }
-    } catch {}
-
-    foreach ($regPath in @(
-        'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*',
-        'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*',
-        'HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*'
-    )) {
-        try {
-            $items = Get-ItemProperty -Path $regPath -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -like '*Antigravity*' }
-            foreach ($item in $items) {
-                if (-not [string]::IsNullOrWhiteSpace($item.InstallLocation)) {
-                    $exeFromLoc = Join-Path $item.InstallLocation.Trim().Trim('"') 'Antigravity.exe'
-                    if (Test-Path $exeFromLoc) { return $exeFromLoc }
-                }
-                if (-not [string]::IsNullOrWhiteSpace($item.DisplayIcon)) {
-                    $exeFromIcon = ($item.DisplayIcon.Trim() -replace ',\s*-?\d+$', '').Trim().Trim('"')
-                    if ($exeFromIcon -and $exeFromIcon.EndsWith('\Antigravity.exe', [System.StringComparison]::OrdinalIgnoreCase) -and (Test-Path $exeFromIcon)) {
-                        return $exeFromIcon
-                    }
-                }
-            }
-        } catch {}
-    }
-
-    return $null
 }
 
 function Start-AntigravityProcess {
@@ -554,7 +588,7 @@ function Prepare-AntigravityForZhLaunch {
 }
 
 function Get-FreeLoopbackPort {
-    foreach ($p in 58321..58325) {
+    foreach ($p in $CdpPortCandidates) {
         $listener = $null
         try {
             $listener = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, $p)
@@ -1362,18 +1396,25 @@ if ($cmdLower -eq 'watch') {
         'start' { @('--gui', '--nogui') }
         'build-overlay' { @('--force') }
         'prompt' { @('on','off','status') }
-        { $_ -in @('stop','status','shortcut','help') } { @() }
+        { $_ -in @('stop','status','shortcut','update','help') } { @() }
         default { throw "Unknown command: $SubCommand. Use agy-zh help." }
     }
     foreach ($arg in $RestArgs) { if ($arg -notin $allowed) { throw "Unsupported argument: $arg" } }
 }
 if ($SubCommand -eq 'prompt' -and $RestArgs.Count -gt 1) { throw 'Usage: agy-zh prompt <on|off|status>' }
 if ($SubCommand -eq 'help') {
-    Write-Host 'agy-zh [start|stop|status|prompt <on|off|status>|build-overlay [--force]|shortcut] [--lang <code>]'
+    Write-Host 'agy-zh [start|stop|status|prompt <on|off|status>|build-overlay [--force]|update|shortcut] [--lang <code>]'
+    Write-Host 'agy-zh --doctor [--lang <code>]  只读检查客户端、CDP、词库缓存和语言插件'
     Write-Host 'Languages: zh-CN zh-TW ja ko es fr de ru pt-BR (default: zh-CN)'
     return
 }
+. (Join-Path $AssetRoot 'lib/update.ps1')
+if ($cmdLower -eq 'start' -and (Invoke-AgyUpdate -Root $AssetRoot -Language $Lang -Automatic)) {
+    & $PSCommandPath @script:RawArgs
+    return
+}
 switch ($cmdLower) {
+    'update' { Invoke-AgyUpdate -Root $AssetRoot -Language $Lang | Out-Null }
     'start' {
         $isGuiMode = ($RestArgs -contains '--gui' -or $RestArgs -contains '--nogui')
         try {

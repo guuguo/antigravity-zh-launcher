@@ -1,4 +1,4 @@
-& {
+﻿& {
     $ErrorActionPreference = 'Stop'
     try { Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force -ErrorAction SilentlyContinue } catch {}
     try { [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false) } catch {}
@@ -21,9 +21,10 @@
             Write-Host ("Languages: zh-CN zh-TW ja ko es fr de ru pt-BR. Default: zh-CN / Antigravity " + [regex]::Unescape('\u4e2d\u6587'))
             return
         }
+        $SelfUpdate = $env:AGY_ZH_SELF_UPDATE -eq '1'
         $Lang = $options.Lang
         $UpdateEngine = $options.updateengine -or ($env:AGY_ZH_UPDATE_ENGINE -eq '1')
-        $NoShortcut = $options.noshortcut -or ($env:AGY_ZH_NO_SHORTCUT -eq '1')
+        $NoShortcut = $SelfUpdate -or $options.noshortcut -or ($env:AGY_ZH_NO_SHORTCUT -eq '1')
         function Get-SourceFile {
             param([string]$Relative)
             $path = Join-Path $SourceRoot $Relative
@@ -48,7 +49,7 @@
         }
         if ([Environment]::OSVersion.Platform -ne [PlatformID]::Win32NT) { throw 'Use install.sh on macOS. install.ps1 requires Windows.' }
         # Fetch all required source files before replacing the installed runtime.
-        $files = @('bin\agy-zh.ps1','lib\options.ps1','lib\locale.ps1','lib\zh-overlay.ps1','lib\overlay.js','locales\index.json',
+        $files = @('bin\agy-zh.ps1','lib\options.ps1','lib\locale.ps1','lib\zh-overlay.ps1','lib\doctor.ps1','lib\update.ps1','lib\overlay.js','locales\index.json','release.json',
                    "plugins\$PluginName\plugin.json", "plugins\$PluginName\rules\AGENTS.md", 'plugins\antigravity-zh-prompt\assets\logo.svg')
         foreach ($item in $index.PSObject.Properties) { $files += "locales\$($item.Name).json" }
         foreach ($file in $files) { Get-SourceFile $file | Out-Null }
@@ -71,8 +72,11 @@
         if ($UpdateEngine) { $buildArgs += '--force' }
         & $PsExe -NoProfile -ExecutionPolicy Bypass -File $AgyZhPs1 @buildArgs
         if ($LASTEXITCODE -ne 0) { throw "Overlay build failed ($LASTEXITCODE)." }
-        & $PsExe -NoProfile -ExecutionPolicy Bypass -File $AgyZhPs1 --lang $Lang prompt off
-        if ($LASTEXITCODE -ne 0) { throw "Prompt configuration failed ($LASTEXITCODE)." }
+        if (-not $SelfUpdate) {
+            & $PsExe -NoProfile -ExecutionPolicy Bypass -File $AgyZhPs1 --lang $Lang prompt off
+            if ($LASTEXITCODE -ne 0) { throw "Prompt configuration failed ($LASTEXITCODE)." }
+            Copy-Item -Force (Join-Path $SourceRoot 'release.json') (Join-Path $AssetRoot 'release.json')
+        }
         if (-not $NoShortcut) {
             & $PsExe -NoProfile -ExecutionPolicy Bypass -File $AgyZhPs1 --lang $Lang shortcut
             if ($LASTEXITCODE -ne 0) { throw "Shortcut creation failed ($LASTEXITCODE)." }
@@ -87,7 +91,7 @@
             }
         }
         Write-Host "$([regex]::Unescape('[\u6210\u529f]')) $($meta.appName) ($Lang). Start: $($meta.command) start"
-        Write-Host ([regex]::Unescape('[\u4fe1\u606f] Prompt \u63d2\u4ef6\u9ed8\u8ba4\u5173\u95ed\uff0c\u539f\u7248\u5e94\u7528\u6587\u4ef6\u4fdd\u6301\u4e0d\u53d8\u3002'))
+        if (-not $SelfUpdate) { Write-Host ([regex]::Unescape('[\u4fe1\u606f] Prompt \u63d2\u4ef6\u9ed8\u8ba4\u5173\u95ed\uff0c\u539f\u7248\u5e94\u7528\u6587\u4ef6\u4fdd\u6301\u4e0d\u53d8\u3002')) }
     } finally {
         if ($tempRoot -and (Test-Path $tempRoot)) { Remove-Item -Recurse -Force $tempRoot }
     }

@@ -322,7 +322,7 @@
     "__pat_see_n_more_skills": "再查看 {0} 個技能與規則",
     "__pat_show_n_breakdowns": "展開 {0} 項明細",
     "__pat_n_excluded": "已排除 {0} 項",
-    "__pat_cat_tokens": "{0}：{1} tokens",
+    "__pat_cat_tokens": "{0}：{1} 個 Token",
     "Customize your experience across the agent, plugins, and product from the settings and marketplace. We won't show you ads or let advertisers influence what": "你可以透過設定與擴充市集自訂代理程式、外掛與產品體驗。我們不會向你顯示廣告，也不會讓廣告主影響",
     "Customize your experience across the agent, plugins, and product from the settings and marketplace. We won’t show you ads or let advertisers influence what": "你可以透過設定與擴充市集自訂代理程式、外掛與產品體驗。我們不會向你顯示廣告，也不會讓廣告主影響",
     "says.": "的回答。",
@@ -616,7 +616,18 @@
     "Remote": "遠端",
     "Browsing data": "瀏覽資料",
     "Overview": "概覽",
-    "Inline Actions": "行內操作"
+    "Inline Actions": "行內操作",
+    "API Keys": "API 金鑰",
+    "Gemini API Key": "Gemini API 金鑰",
+    "Enter API key": "輸入 API 金鑰",
+    "Gemini Models": "Gemini 模型",
+    "Claude and GPT models": "Claude 與 GPT 模型",
+    "Weekly Limit Remaining": "每週額度剩餘",
+    "Five Hour Limit Remaining": "五小時額度剩餘",
+    "your Google AI Studio key": "你的 Google AI Studio 金鑰",
+    "to use Gemini models at API pricing for chats on this computer.": "，即可依 API 計費在本機對話中使用 Gemini 模型。",
+    "__pat_weekly_limit_refresh": "你已用掉部分每週額度，將在 {0}後完全重新整理。",
+    "__pat_five_hour_limit_refresh": "你已用掉部分 5 小時額度，將在 {0}後完全重新整理。"
   },
   "greetings": [
     "你好，{name}，今天想完成什麼？",

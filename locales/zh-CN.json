@@ -322,7 +322,7 @@
     "__pat_see_n_more_skills": "再查看 {0} 个技能与规则",
     "__pat_show_n_breakdowns": "展开 {0} 项明细",
     "__pat_n_excluded": "已排除 {0} 项",
-    "__pat_cat_tokens": "{0}：{1} tokens",
+    "__pat_cat_tokens": "{0}：{1} 个 Token",
     "Customize your experience across the agent, plugins, and product from the settings and marketplace. We won't show you ads or let advertisers influence what": "你可以通过设置和插件市场自定义智能体、插件与产品体验。我们不会向你展示广告，也不会让广告主影响",
     "Customize your experience across the agent, plugins, and product from the settings and marketplace. We won’t show you ads or let advertisers influence what": "你可以通过设置和插件市场自定义智能体、插件与产品体验。我们不会向你展示广告，也不会让广告主影响",
     "says.": "的回答。",
@@ -616,7 +616,18 @@
     "Remote": "远程",
     "Browsing data": "浏览数据",
     "Overview": "概览",
-    "Inline Actions": "内联操作"
+    "Inline Actions": "内联操作",
+    "API Keys": "API 密钥",
+    "Gemini API Key": "Gemini API 密钥",
+    "Enter API key": "输入 API 密钥",
+    "Gemini Models": "Gemini 模型",
+    "Claude and GPT models": "Claude 与 GPT 模型",
+    "Weekly Limit Remaining": "每周额度剩余",
+    "Five Hour Limit Remaining": "五小时额度剩余",
+    "your Google AI Studio key": "你的 Google AI Studio 密钥",
+    "to use Gemini models at API pricing for chats on this computer.": "，即可按 API 计费在本机对话中使用 Gemini 模型。",
+    "__pat_weekly_limit_refresh": "你已用掉部分每周额度，将在 {0}后完全刷新。",
+    "__pat_five_hour_limit_refresh": "你已用掉部分 5 小时额度，将在 {0}后完全刷新。"
   },
   "greetings": [
     "你好，{name}，今天想完成什么？",

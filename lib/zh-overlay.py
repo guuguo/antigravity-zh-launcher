@@ -1,4 +1,6 @@
 import hashlib
+import json
+from pathlib import Path
 import os
 import sys
 import tempfile
@@ -10,13 +12,18 @@ with open(base_path, "r", encoding="utf-8") as f:
     raw_js = f.read()
 
 base_sha256 = hashlib.sha256(raw_js.encode("utf-8")).hexdigest()[:16]
-header_comment = f"// antigravity-zh-launcher overlay: {overlay_ver}; base_sha256={base_sha256}"
+header_prefix = f"// antigravity-zh-launcher overlay: {overlay_ver}; base_sha256={base_sha256}; content_sha256="
+
+
+def cache_header(body):
+    return header_prefix + hashlib.sha256(body.encode("utf-8")).hexdigest()
 
 if not force and os.path.isfile(overlay_path):
     try:
         with open(overlay_path, "r", encoding="utf-8") as ef:
             first_line = ef.readline().rstrip("\r\n")
-        if first_line == header_comment:
+            cached_body = ef.read().split("\n/*__AGY_ZH_I18N_LAYER__*/\n", 1)[0].rstrip()
+        if first_line == cache_header(cached_body):
             sys.exit(0)
     except Exception:
         pass
@@ -505,7 +512,22 @@ except AnchorError as exc:
     sys.stderr.write(f"[警告] 增强补丁部分锚点与新版上游词库不匹配 ({exc})，已自动降级为原生词库。\n")
     js = raw_js.replace("\r\n", "\n")
 
-final_content = header_comment + "\n" + js.rstrip() + "\n"
+# Keep the current settings additions even when unrelated legacy anchors drift.
+# zh-CN defers to this upstream overlay instead of running the shared UI layer.
+settings_keys = (
+    'API Keys', 'Gemini API Key', 'Enter API key', 'Gemini Models',
+    'Claude and GPT models', 'Weekly Limit Remaining', 'Five Hour Limit Remaining',
+    'your Google AI Studio key',
+    'to use Gemini models at API pricing for chats on this computer.',
+)
+phrases = json.loads((Path(__file__).resolve().parent.parent / 'locales/zh-CN.json').read_text(encoding='utf-8'))['phrases']
+anchor = 'const phrases = new Map(['
+if js.count(anchor) == 1:
+    entries = ''.join('\n    ' + json.dumps([key, phrases[key]], ensure_ascii=True) + ',' for key in settings_keys)
+    js = js.replace(anchor, anchor + entries, 1)
+
+body = js.rstrip()
+final_content = cache_header(body) + "\n" + body + "\n"
 overlay_dir = os.path.dirname(overlay_path)
 os.makedirs(overlay_dir, exist_ok=True)
 fd, tmp_path = tempfile.mkstemp(prefix=".antigravity-hans-overlay.", suffix=".tmp", dir=overlay_dir)

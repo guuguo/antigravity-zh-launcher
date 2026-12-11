@@ -5,6 +5,7 @@ LANG_CODE="zh-CN"
 UPDATE_ENGINE=false
 CREATE_SHORTCUT=true
 DRY_RUN=false
+SELF_UPDATE="${AGY_ZH_SELF_UPDATE:-0}"
 usage() {
   cat <<'EOF'
 Antigravity 多语言独立启动器（默认：zh-CN / Antigravity 中文）
@@ -32,7 +33,9 @@ for cmd in python3 curl; do
 done
 TMP_DIR=""
 STAGE=""
+CLI_STAGE=""
 cleanup() {
+  if [[ -n "$CLI_STAGE" ]]; then rm -f "$CLI_STAGE"; fi
   if [[ -n "$STAGE" ]]; then rm -rf "$STAGE"; fi
   if [[ -n "$TMP_DIR" ]]; then rm -rf "$TMP_DIR"; fi
 }
@@ -53,7 +56,7 @@ else
   }
   fetch locales/index.json
   for code in zh-CN zh-TW ja ko es fr de ru pt-BR; do fetch "locales/$code.json"; done
-  for file in bin/agy-zh lib/locale.py lib/overlay.js lib/zh-overlay.py; do fetch "$file"; done
+  for file in bin/agy-zh lib/locale.py lib/overlay.js lib/zh-overlay.py lib/doctor.py lib/update.py release.json; do fetch "$file"; done
 fi
 META="$(python3 "$SOURCE_ROOT/lib/locale.py" metadata "$LANG_CODE")"
 IFS=$'\t' read -r APP_NAME COMMAND_NAME PLUGIN_NAME BUNDLE_ID <<< "$META"
@@ -85,10 +88,14 @@ if ! AGY_ZH_DATA_DIR="$STAGE" bash "$SOURCE_ROOT/bin/agy-zh" "${BUILD_ARGS[@]}";
   exit 1
 fi
 mkdir -p "$ASSETS/lib" "$ASSETS/locales" "$ASSETS/installed" "$DATA_DIR" "$PLUGIN_DEST/assets" "$PLUGIN_DEST/rules"
-cp "$SOURCE_ROOT"/lib/{locale.py,overlay.js,zh-overlay.py} "$ASSETS/lib/"
+cp "$SOURCE_ROOT"/lib/{locale.py,overlay.js,zh-overlay.py,doctor.py,update.py} "$ASSETS/lib/"
 cp "$SOURCE_ROOT"/locales/*.json "$ASSETS/locales/"
-cp "$SOURCE_ROOT/bin/agy-zh" "$LOCAL_BIN/agy-zh"
-chmod 755 "$LOCAL_BIN/agy-zh"
+# Replace the launcher inode so a running Bash update cannot read the new tail.
+CLI_STAGE="$(mktemp "$LOCAL_BIN/.agy-zh.XXXXXX")"
+cp "$SOURCE_ROOT/bin/agy-zh" "$CLI_STAGE"
+chmod 755 "$CLI_STAGE"
+mv -f "$CLI_STAGE" "$LOCAL_BIN/agy-zh"
+CLI_STAGE=""
 if [[ "$COMMAND_NAME" != agy-zh ]]; then
   cat > "$LOCAL_BIN/$COMMAND_NAME" <<EOF
 #!/usr/bin/env bash
@@ -101,10 +108,13 @@ rm -rf "$STAGE"
 cp "$SOURCE_ROOT/plugins/$PLUGIN_NAME/plugin.json" "$PLUGIN_DEST/"
 cp "$SOURCE_ROOT/plugins/$PLUGIN_NAME/rules/AGENTS.md" "$PLUGIN_DEST/rules/"
 cp "$SOURCE_ROOT/plugins/antigravity-zh-prompt/assets/logo.svg" "$PLUGIN_DEST/assets/"
-"$LOCAL_BIN/agy-zh" --lang "$LANG_CODE" prompt off >/dev/null
+if [[ "$SELF_UPDATE" != 1 ]]; then
+  "$LOCAL_BIN/agy-zh" --lang "$LANG_CODE" prompt off >/dev/null
+  cp "$SOURCE_ROOT/release.json" "$ASSETS/release.json"
+fi
 touch "$ASSETS/installed/$LANG_CODE"
 if [[ "$LANG_CODE" == zh-CN ]]; then rm -f "$LOCAL_BIN/antigravity-hans"; fi
-if [[ "$CREATE_SHORTCUT" == true ]]; then "$LOCAL_BIN/agy-zh" --lang "$LANG_CODE" shortcut; fi
+if [[ "$CREATE_SHORTCUT" == true && "$SELF_UPDATE" != 1 ]]; then "$LOCAL_BIN/agy-zh" --lang "$LANG_CODE" shortcut; fi
 echo "[成功] $APP_NAME ($LANG_CODE) 已安装。启动: $COMMAND_NAME start；状态: $COMMAND_NAME status"
-echo '[信息] Prompt 插件默认关闭。原版 Antigravity 应用文件保持不变。'
+if [[ "$SELF_UPDATE" != 1 ]]; then echo '[信息] Prompt 插件默认关闭。原版 Antigravity 应用文件保持不变。'; fi
 if [[ ":$PATH:" != *":$LOCAL_BIN:"* ]]; then echo "[提示] 请将 $LOCAL_BIN 加入 PATH，或使用命令的完整路径。"; fi
