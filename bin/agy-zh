@@ -8,6 +8,7 @@ set -euo pipefail
 # --lang is accepted before or after the subcommand. No flag means zh-CN.
 LANG_CODE="zh-CN"
 CDP_PORTS=(58321 58322 58323 58324 58325)
+OS="$(uname -s)"
 ARGS=()
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -50,7 +51,11 @@ PLUGIN_DIR="$CONFIG_DIR/plugins/$PLUGIN_NAME"
 DATA_DIR="${AGY_ZH_DATA_DIR:-$HOME/.local/bin}"
 OVERLAY_URL="${AGY_ZH_OVERLAY_URL:-https://raw.githubusercontent.com/yuexps/Antigravity-Hans/main/resources/antigravity-hans-overlay.js}"
 BASE_OVERLAY_FILE="$DATA_DIR/antigravity-hans-overlay.base.js"
-LOG_DIR="$HOME/Library/Logs"
+if [[ "$OS" == "Linux" ]]; then
+  LOG_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/agy-zh"
+else
+  LOG_DIR="$HOME/Library/Logs"
+fi
 if [[ "$LANG_CODE" == "zh-CN" ]]; then
   OVERLAY_FILE="$DATA_DIR/antigravity-hans-overlay.js"
   LOG_FILE="$LOG_DIR/agy-zh.log"
@@ -70,6 +75,16 @@ resolve_self_path() {
 }
 
 find_original_app() {
+  if [[ "$OS" == "Linux" ]]; then
+    local d
+    for d in "${AGY_ZH_APP_DIR:-}" "$HOME/Antigravity-x64" "$HOME/.local/share/antigravity" "/opt/Antigravity" "/opt/antigravity" "/usr/share/antigravity" "$HOME/opt/Antigravity"; do
+      if [[ -n "$d" && -x "$d/antigravity-app" ]]; then
+        printf '%s\n' "$d"
+        return 0
+      fi
+    done
+    return 1
+  fi
   local candidates=()
   if [[ -n "${AGY_ZH_APPS_DIR:-}" ]]; then
     candidates+=("$AGY_ZH_APPS_DIR/Antigravity.app")
@@ -89,6 +104,14 @@ find_original_app() {
 }
 
 find_shortcut_app() {
+  if [[ "$OS" == "Linux" ]]; then
+    local desktop="$HOME/.local/share/applications/antigravity-$LANG_CODE.desktop"
+    if [[ -f "$desktop" ]]; then
+      printf '%s\n' "$desktop"
+      return 0
+    fi
+    return 1
+  fi
   if [[ -n "${AGY_ZH_APPS_DIR:-}" ]]; then
     if [[ -d "$AGY_ZH_APPS_DIR/$APP_NAME.app" ]]; then
       printf '%s\n' "$AGY_ZH_APPS_DIR/$APP_NAME.app"
@@ -871,6 +894,11 @@ cmd_start() {
   }
   trap cleanup EXIT INT TERM HUP
 
+  if [[ "$OS" == "Linux" ]]; then
+    python3 -B "$ASSET_ROOT/lib/linux_launcher.py" "$orig_app" "$OVERLAY_FILE" "$PID_FILE"
+    exit $?
+  fi
+
   run_cdp_watcher "$orig_app" "$OVERLAY_FILE" "$PID_FILE" "$nogui"
 }
 
@@ -917,9 +945,50 @@ cmd_prompt() {
   esac
 }
 
+cmd_shortcut_linux() {
+  local self_path apps_dir wrapper icon iconpath app_dir
+  self_path="$(resolve_self_path)"
+  apps_dir="$HOME/.local/share/applications"
+  mkdir -p "$apps_dir"
+  wrapper="$DATA_DIR/launch-$LANG_CODE.sh"
+  mkdir -p "$DATA_DIR"
+  cat >"$wrapper" <<EOF
+#!/bin/sh
+exec "$self_path" --lang '$LANG_CODE' start
+EOF
+  chmod 755 "$wrapper"
+  iconpath="applications-development"
+  if app_dir="$(find_original_app)"; then
+    icon="$app_dir/resources/app.asar.unpacked/icon.ico"
+    if [[ -f "$icon" ]] && command -v magick >/dev/null 2>&1; then
+      iconpath="$HOME/.local/share/icons/hicolor/256x256/apps/antigravity-$LANG_CODE.png"
+      mkdir -p "$(dirname "$iconpath")"
+      magick "$icon[0]" -resize 256x256 "$iconpath" 2>/dev/null || iconpath="applications-development"
+    fi
+  fi
+  cat >"$apps_dir/antigravity-$LANG_CODE.desktop" <<EOF
+[Desktop Entry]
+Type=Application
+Name=$APP_NAME
+Comment=Antigravity ($LANG_CODE) multilingual launcher
+Exec=$wrapper
+Icon=$iconpath
+Terminal=false
+Categories=Development;IDE;
+StartupWMClass=antigravity-app
+StartupNotify=true
+EOF
+  command -v update-desktop-database >/dev/null 2>&1 && update-desktop-database "$apps_dir" >/dev/null 2>&1 || true
+  echo "[成功] 已生成桌面入口: $apps_dir/antigravity-$LANG_CODE.desktop"
+}
+
 cmd_shortcut() {
-  if [[ "$(uname -s)" != "Darwin" ]]; then
-    echo "[错误] shortcut 命令仅适用于 macOS。" >&2
+  if [[ "$OS" == "Linux" ]]; then
+    cmd_shortcut_linux
+    return 0
+  fi
+  if [[ "$OS" != "Darwin" ]]; then
+    echo "[错误] shortcut 命令仅支持 macOS / Linux。" >&2
     exit 1
   fi
 
