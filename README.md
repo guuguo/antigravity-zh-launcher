@@ -2,7 +2,7 @@
 
 # Antigravity 多语言无损启动器 (`antigravity-zh-launcher`)
 
-> **适用系统**：macOS & Windows（内置系统原生脚本，**零 Node.js 运行时依赖**）  
+> **适用系统**：macOS / Linux & Windows（内置系统原生脚本，**零 Node.js 运行时依赖**）  
 > **覆盖范围**：软件主界面、设置面板、MCP / 插件市场、Skills & Rules、Agents / 自动化、悬浮提示 (Tooltip)、首次协议引导页 + **AI 思考过程与回答全链路本地化**  
 > **支持语言**：9 国语言（简体中文 / 繁體中文 / 日本語 / 한국어 / Español / Français / Deutsch / Русский / Português）
 
@@ -70,10 +70,12 @@
 
 ### 默认安装（简体中文 `Antigravity 中文`）
 
-**macOS（终端运行）：**
+**macOS / Linux（终端运行）：**
 ```bash
 curl -fsSL https://raw.githubusercontent.com/guuguo/antigravity-zh-launcher/main/install.sh | bash
 ```
+
+> **Linux 说明**：需已安装官方 Antigravity 桌面版；脚本会自动探测 `~/Antigravity-x64`、`/opt/Antigravity`、`/usr/share/antigravity` 等目录（也可用 `AGY_ZH_APP_DIR` 指定）。图标转换可选依赖 ImageMagick。桌面入口生成在 `~/.local/share/applications/`。如需经代理联网，可 `HTTPS_PROXY=http://127.0.0.1:7890 agy-zh start`。
 
 **Windows（PowerShell 运行）：**
 ```powershell
@@ -82,7 +84,7 @@ irm https://raw.githubusercontent.com/guuguo/antigravity-zh-launcher/main/instal
 
 ### 安装其他语言入口（以日语 `ja` 为例，9 国语言可同时并存）
 
-**macOS：**
+**macOS / Linux：**
 ```bash
 curl -fsSL https://raw.githubusercontent.com/guuguo/antigravity-zh-launcher/main/install.sh | bash -s -- --lang ja
 ```

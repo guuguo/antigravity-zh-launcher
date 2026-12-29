@@ -2,6 +2,7 @@
 set -euo pipefail
 
 LANG_CODE="zh-CN"
+OS="$(uname -s)"
 LOCAL_BIN="$HOME/.local/bin"
 DATA_DIR="${AGY_ZH_DATA_DIR:-$LOCAL_BIN}"
 ASSETS="$LOCAL_BIN/agy-i18n"
@@ -121,7 +122,14 @@ if [[ -d "$PLUGIN_DEST" ]]; then
   echo "[成功] 已删除提示词插件目录: $PLUGIN_DEST"
 fi
 
-if [[ -n "${AGY_ZH_APPS_DIR:-}" ]]; then
+if [[ "$OS" == "Linux" ]]; then
+  desktop="$HOME/.local/share/applications/antigravity-$LANG_CODE.desktop"
+  if [[ -f "$desktop" ]]; then rm -f "$desktop"; echo "[成功] 已删除桌面入口: $desktop"; fi
+  if [[ -f "$DATA_DIR/launch-$LANG_CODE.sh" ]]; then rm -f "$DATA_DIR/launch-$LANG_CODE.sh"; echo "[成功] 已删除启动脚本: $DATA_DIR/launch-$LANG_CODE.sh"; fi
+  icon="$HOME/.local/share/icons/hicolor/256x256/apps/antigravity-$LANG_CODE.png"
+  if [[ -f "$icon" ]]; then rm -f "$icon"; fi
+  command -v update-desktop-database >/dev/null 2>&1 && update-desktop-database "$HOME/.local/share/applications" >/dev/null 2>&1 || true
+elif [[ -n "${AGY_ZH_APPS_DIR:-}" ]]; then
   app="$AGY_ZH_APPS_DIR/$APP_NAME.app"
   if [[ -d "$app" ]]; then
     rm -rf "$app"
@@ -143,8 +151,9 @@ fi
 
 rm -f "$ASSETS/installed/$LANG_CODE"
 if [[ "$COMMAND_NAME" != agy-zh ]]; then rm -f "$LOCAL_BIN/$COMMAND_NAME"; fi
-rm -f "$HOME/Library/Logs/$COMMAND_NAME-cdp.pid"
-if [[ "$PURGE_ENGINE" == true ]]; then rm -f "$HOME/Library/Logs/$COMMAND_NAME.log"; fi
+if [[ "$OS" == "Linux" ]]; then LOG_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/agy-zh"; else LOG_DIR="$HOME/Library/Logs"; fi
+rm -f "$LOG_DIR/$COMMAND_NAME-cdp.pid"
+if [[ "$PURGE_ENGINE" == true ]]; then rm -f "$LOG_DIR/$COMMAND_NAME.log"; fi
 # Other language commands depend on the common runtime. Remove it only last.
 if [[ ! -d "$ASSETS/installed" || -z "$(ls -A "$ASSETS/installed")" ]]; then
   rm -f "$LOCAL_BIN/agy-zh"
@@ -160,7 +169,7 @@ if [[ "$PURGE_ENGINE" == "true" && "$LANG_CODE" == zh-CN ]]; then
     rm -f "$LOCAL_BIN/antigravity-hans"
     echo "[成功] 已删除旧版残留二进制: $LOCAL_BIN/antigravity-hans"
   fi
-  rm -f "$HOME/Library/Logs/agy-zh.log" "$HOME/Library/Logs/agy-zh-cdp.pid" "$HOME/Library/Logs/antigravity-hans.log"
+  rm -f "$LOG_DIR/agy-zh.log" "$LOG_DIR/agy-zh-cdp.pid" "$LOG_DIR/antigravity-hans.log"
 fi
 
 echo ""

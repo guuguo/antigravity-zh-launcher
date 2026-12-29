@@ -56,7 +56,7 @@ else
   }
   fetch locales/index.json
   for code in zh-CN zh-TW ja ko es fr de ru pt-BR; do fetch "locales/$code.json"; done
-  for file in bin/agy-zh lib/locale.py lib/overlay.js lib/zh-overlay.py lib/doctor.py lib/update.py release.json; do fetch "$file"; done
+  for file in bin/agy-zh lib/locale.py lib/overlay.js lib/zh-overlay.py lib/doctor.py lib/update.py lib/linux_launcher.py release.json; do fetch "$file"; done
 fi
 META="$(python3 "$SOURCE_ROOT/lib/locale.py" metadata "$LANG_CODE")"
 IFS=$'\t' read -r APP_NAME COMMAND_NAME PLUGIN_NAME BUNDLE_ID <<< "$META"
@@ -68,7 +68,10 @@ if [[ "$DRY_RUN" == true ]]; then
   echo "[dry-run] $LANG_CODE → $APP_NAME; CLI: $LOCAL_BIN/$COMMAND_NAME; plugin: $PLUGIN_DEST; shortcut: $CREATE_SHORTCUT"
   exit 0
 fi
-[[ "$(uname -s)" == Darwin ]] || { echo '[错误] 仅支持 macOS；Windows 请使用 install.ps1。' >&2; exit 1; }
+case "$(uname -s)" in
+  Darwin|Linux) ;;
+  *) echo '[错误] 仅支持 macOS / Linux；Windows 请使用 install.ps1。' >&2; exit 1 ;;
+esac
 if [[ -n "$TMP_DIR" ]]; then
   fetch "plugins/$PLUGIN_NAME/plugin.json"
   fetch "plugins/$PLUGIN_NAME/rules/AGENTS.md"
@@ -88,7 +91,7 @@ if ! AGY_ZH_DATA_DIR="$STAGE" bash "$SOURCE_ROOT/bin/agy-zh" "${BUILD_ARGS[@]}";
   exit 1
 fi
 mkdir -p "$ASSETS/lib" "$ASSETS/locales" "$ASSETS/installed" "$DATA_DIR" "$PLUGIN_DEST/assets" "$PLUGIN_DEST/rules"
-cp "$SOURCE_ROOT"/lib/{locale.py,overlay.js,zh-overlay.py,doctor.py,update.py} "$ASSETS/lib/"
+cp "$SOURCE_ROOT"/lib/{locale.py,overlay.js,zh-overlay.py,doctor.py,update.py,linux_launcher.py} "$ASSETS/lib/"
 cp "$SOURCE_ROOT"/locales/*.json "$ASSETS/locales/"
 # Replace the launcher inode so a running Bash update cannot read the new tail.
 CLI_STAGE="$(mktemp "$LOCAL_BIN/.agy-zh.XXXXXX")"
