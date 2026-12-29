@@ -105,7 +105,8 @@ find_original_app() {
 
 find_shortcut_app() {
   if [[ "$OS" == "Linux" ]]; then
-    local desktop="$HOME/.local/share/applications/antigravity-$LANG_CODE.desktop"
+    local apps_dir="${AGY_ZH_APPS_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/applications}"
+    local desktop="$apps_dir/antigravity-$LANG_CODE.desktop"
     if [[ -f "$desktop" ]]; then
       printf '%s\n' "$desktop"
       return 0
@@ -865,7 +866,11 @@ cmd_start() {
 
   local orig_app
   if ! orig_app="$(find_original_app)"; then
-    echo "[错误] 未检测到 Antigravity.app（请确认已安装至 /Applications 或 ~/Applications）。" >&2
+    if [[ "$OS" == "Linux" ]]; then
+      echo "[错误] 未检测到 antigravity-app（请确认已安装至常见目录或通过 AGY_ZH_APP_DIR 指定）。" >&2
+    else
+      echo "[错误] 未检测到 Antigravity.app（请确认已安装至 /Applications 或 ~/Applications）。" >&2
+    fi
     exit 1
   fi
 
@@ -895,7 +900,7 @@ cmd_start() {
   trap cleanup EXIT INT TERM HUP
 
   if [[ "$OS" == "Linux" ]]; then
-    python3 -B "$ASSET_ROOT/lib/linux_launcher.py" "$orig_app" "$OVERLAY_FILE" "$PID_FILE"
+    python3 -B "$ASSET_ROOT/lib/linux_launcher.py" "$orig_app" "$OVERLAY_FILE" "$PID_FILE" "${CDP_PORTS[@]}"
     exit $?
   fi
 
@@ -946,22 +951,35 @@ cmd_prompt() {
 }
 
 cmd_shortcut_linux() {
-  local self_path apps_dir wrapper icon iconpath app_dir
+  local self_path apps_dir wrapper icon iconpath app_dir escaped_self escaped_log_dir exec_line
   self_path="$(resolve_self_path)"
-  apps_dir="$HOME/.local/share/applications"
+  apps_dir="${AGY_ZH_APPS_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/applications}"
   mkdir -p "$apps_dir"
   wrapper="$DATA_DIR/launch-$LANG_CODE.sh"
   mkdir -p "$DATA_DIR"
+  printf -v escaped_self '%q' "$self_path"
+  printf -v escaped_log_dir '%q' "$LOG_DIR"
   cat >"$wrapper" <<EOF
-#!/bin/sh
-exec "$self_path" --lang '$LANG_CODE' start
+#!/usr/bin/env bash
+LOG_DIR=${escaped_log_dir}
+LOG_FILE="\$LOG_DIR/$COMMAND_NAME.log"
+mkdir -p "\$LOG_DIR"
+exec ${escaped_self} --lang '$LANG_CODE' start >> "\$LOG_FILE" 2>&1
 EOF
   chmod 755 "$wrapper"
+  exec_line="$wrapper"
+  if [[ "$wrapper" =~ [[:space:]\"\'\\\`\$] ]]; then
+    exec_line="${wrapper//\\/\\\\}"
+    exec_line="${exec_line//\"/\\\"}"
+    exec_line="${exec_line//\$/\\\$}"
+    exec_line="${exec_line//\`/\\\`}"
+    exec_line="\"$exec_line\""
+  fi
   iconpath="applications-development"
   if app_dir="$(find_original_app)"; then
     icon="$app_dir/resources/app.asar.unpacked/icon.ico"
     if [[ -f "$icon" ]] && command -v magick >/dev/null 2>&1; then
-      iconpath="$HOME/.local/share/icons/hicolor/256x256/apps/antigravity-$LANG_CODE.png"
+      iconpath="${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor/256x256/apps/antigravity-$LANG_CODE.png"
       mkdir -p "$(dirname "$iconpath")"
       magick "$icon[0]" -resize 256x256 "$iconpath" 2>/dev/null || iconpath="applications-development"
     fi
@@ -971,7 +989,7 @@ EOF
 Type=Application
 Name=$APP_NAME
 Comment=Antigravity ($LANG_CODE) multilingual launcher
-Exec=$wrapper
+Exec=$exec_line
 Icon=$iconpath
 Terminal=false
 Categories=Development;IDE;
@@ -1065,6 +1083,8 @@ cmd_status() {
 
   if orig_app="$(find_original_app)"; then
     echo "原版入口 (纯净英文): $orig_app"
+  elif [[ "$OS" == "Linux" ]]; then
+    echo "原版入口 (纯净英文): 未检测到 antigravity-app（可设置 AGY_ZH_APP_DIR）"
   else
     echo "原版入口 (纯净英文): 未检测到 Antigravity.app"
   fi
@@ -1118,13 +1138,14 @@ agy-zh - Antigravity 多语言无损界面与语言提示词联动启动器
                              手动开启、关闭或查询中文思考提示词插件状态
   agy-zh build-overlay [--force]
                              重新拉取词库或刷新增强汉化脚本
-  agy-zh shortcut            在应用程序目录生成所选语言的独立 .app 入口
+  agy-zh shortcut            生成所选语言的独立应用入口（macOS .app / Linux .desktop）
   agy-zh help                显示此帮助信息
   agy-zh --lang ja start     使用指定语言；所有子命令均支持 --lang <code>
   语言: zh-CN zh-TW ja ko es fr de ru pt-BR
 
 环境变量:
-  AGY_ZH_AUTO_UPDATE        设为 0 可关闭启动时的每日自动更新
+  AGY_ZH_AUTO_UPDATE         设为 0 可关闭启动时的每日自动更新
+  AGY_ZH_APP_DIR             Linux 下指定包含 antigravity-app 的安装目录
   AGY_ZH_OVERLAY_URL         自定义上游基础汉化 JS 地址
   AGY_ZH_DATA_DIR            自定义词库与覆盖脚本缓存目录（默认 ~/.local/bin）
   GEMINI_CONFIG_DIR          自定义 Gemini 配置目录（默认 ~/.gemini/config）

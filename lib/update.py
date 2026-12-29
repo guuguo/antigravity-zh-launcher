@@ -45,7 +45,7 @@ def update(root, language, automatic=False):
     languages = [code for code in index if (root / 'installed' / code).is_file()] or [language]
     files = release['files']
     required = {'install.sh', 'bin/agy-zh', 'lib/update.py', 'lib/locale.py', 'lib/overlay.js',
-                'lib/zh-overlay.py', 'lib/doctor.py', 'locales/index.json'}
+                'lib/zh-overlay.py', 'lib/doctor.py', 'lib/linux_launcher.py', 'locales/index.json'}
     required.update('locales/' + code + '.json' for code in index)
     for code in languages:
         required.update('plugins/' + index[code]['pluginName'] + '/' + name

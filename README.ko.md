@@ -2,7 +2,7 @@
 
 # Antigravity 무손실 다국어 런처 (한국어 지원)
 
-> **지원 OS**: macOS & Windows (시스템 기본 스크립트 사용, **Node.js 설치 불필요**)  
+> **지원 OS**: macOS / Linux & Windows (시스템 기본 스크립트 사용, **Node.js 설치 불필요**)  
 > **현지화 범위**: 메인 워크벤치, 설정 패널, MCP / 플러그인 마켓플레이스, Skills & Rules, 자동화, 툴팁, 초기 안내 모달 + **AI 사고 과정(Thinking) 및 답변 한국어화**
 
 `app.asar` 언패킹이나 바이너리 패치 없이 원본 영문 `Antigravity`를 그대로 유지하면서 독립된 **`Antigravity 한국어`** 실행 아이콘을 생성합니다. macOS 코드 서명이 깨지지 않으며 공식 업데이트 후에도 풀리지 않습니다.

@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """Offline regression tests. All writable paths and app bundles live in a temp HOME."""
 import ast
-from contextlib import ExitStack
+from contextlib import ExitStack, redirect_stdout
 from http.server import BaseHTTPRequestHandler, HTTPServer
+import importlib.util
+import io
 import json
 import os
 from pathlib import Path
@@ -13,6 +15,7 @@ import subprocess
 import tempfile
 import threading
 import unittest
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parent.parent
 INDEX = json.loads((ROOT / 'locales/index.json').read_text())
@@ -633,6 +636,155 @@ assert.equal(context.window.__antigravityI18nInstalled, undefined);
             res2 = self.run_command(str(data_dir / 'agy-zh'), 'build-overlay', '--force', env=env)
             self.assertIn('[警告]', res2.stderr)
             self.run_command('node', '--check', str(overlay))
+
+    def test_linux_launcher_target_guards_and_procs(self):
+        spec = importlib.util.spec_from_file_location('linux_launcher', ROOT / 'lib/linux_launcher.py')
+        linux_launcher = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(linux_launcher)
+
+        for ok_url in ('http://127.0.0.1:8080/', 'https://localhost/app', 'http://[::1]:3000/ui', 'data:text/html,<h1>ok</h1>'):
+            self.assertTrue(linux_launcher.is_target_page(ok_url), ok_url)
+        for bad_url in ('https://example.com/', 'http://user@127.0.0.1:8080/', 'chrome://settings/', 'file:///etc/passwd', ''):
+            self.assertFalse(linux_launcher.is_target_page(bad_url), bad_url)
+
+        self.assertTrue(linux_launcher.is_swarm_target({'type': 'iframe', 'url': 'plugin://swarm--swarm_board-abc12/'}))
+        self.assertFalse(linux_launcher.is_swarm_target({'type': 'page', 'url': 'plugin://swarm--swarm_board-abc12/'}))
+        self.assertFalse(linux_launcher.is_swarm_target({'type': 'iframe', 'url': 'plugin://swarm--swarm_board-abc12/sub'}))
+        self.assertFalse(linux_launcher.is_swarm_target({'type': 'iframe', 'url': 'plugin://other-host/'}))
+
+        self.assertEqual(linux_launcher.validate_ws_url('ws://127.0.0.1:58321/devtools/page/abc', 58321), '/devtools/page/abc')
+        self.assertEqual(linux_launcher.validate_ws_url('ws://localhost:58321/devtools/page/abc', 58321), '/devtools/page/abc')
+        for bad_ws in (
+            'wss://127.0.0.1:58321/devtools/page/abc',
+            'ws://example.com:58321/devtools/page/abc',
+            'ws://127.0.0.1:58322/devtools/page/abc',
+            'ws://127.0.0.1:58321/devtools/browser/abc',
+        ):
+            with self.assertRaises(ValueError):
+                linux_launcher.validate_ws_url(bad_ws, 58321)
+
+        with tempfile.TemporaryDirectory(prefix='agy-linux-procs-') as tmp:
+            real_dir = Path(tmp) / 'real'
+            real_dir.mkdir()
+            exe = real_dir / 'antigravity-app'
+            exe.write_text('#!/bin/sh\n')
+            link_dir = Path(tmp) / 'link'
+            link_dir.symlink_to(real_dir)
+            fake_ps = '\n'.join([
+                f'101 {exe} --remote-debugging-port=58321',
+                f'102 {link_dir / "antigravity-app"} --type=renderer --foo',
+                f'103 {exe}-helper --remote-debugging-port=58322',
+                f'104 {exe}',
+            ])
+            with patch.object(linux_launcher.subprocess, 'check_output', return_value=fake_ps):
+                mains, allp = linux_launcher.list_procs(str(exe))
+            self.assertEqual(allp, [101, 102, 104])
+            self.assertEqual(mains, [(101, 58321), (104, 0)])
+
+    def test_linux_doctor(self):
+        secret = 'AGY_LINUX_DOCTOR_SECRET'
+        doc_spec = importlib.util.spec_from_file_location('agy_doctor', ROOT / 'lib/doctor.py')
+        doctor_mod = importlib.util.module_from_spec(doc_spec)
+        doc_spec.loader.exec_module(doctor_mod)
+        loc_spec = importlib.util.spec_from_file_location('agy_locale', ROOT / 'lib/locale.py')
+        locale_mod = importlib.util.module_from_spec(loc_spec)
+        loc_spec.loader.exec_module(locale_mod)
+
+        class CdpHandler(BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                pass
+
+            def do_GET(self):
+                port = self.server.server_port
+                payload = {
+                    'Protocol-Version': '1.3',
+                    'Browser': secret,
+                    'webSocketDebuggerUrl': f'ws://127.0.0.1:{port}/devtools/browser/{secret}',
+                }
+                self.send_response(200)
+                self.end_headers()
+                self.wfile.write(json.dumps(payload).encode())
+
+        with tempfile.TemporaryDirectory(prefix='agy-linux-doc-') as tmp, \
+                HTTPServer(('127.0.0.1', 0), CdpHandler) as cdp, ExitStack() as cleanup:
+            thread = threading.Thread(target=cdp.serve_forever, daemon=True)
+            thread.start()
+            cleanup.callback(thread.join)
+            cleanup.callback(cdp.shutdown)
+
+            home = Path(tmp)
+            app_dir = home / 'Antigravity-x64'
+            (app_dir / 'resources/app').mkdir(parents=True)
+            exe = app_dir / 'antigravity-app'
+            exe.write_text('#!/bin/sh\n')
+            exe.chmod(0o755)
+            (app_dir / 'resources/app/package.json').write_text(json.dumps({'version': '2.43.0', 'secret': secret}))
+            desktop = home / '.local/share/applications/antigravity-ja.desktop'
+            desktop.parent.mkdir(parents=True)
+            desktop.write_text('[Desktop Entry]\nName=Antigravity 日本語\n')
+            data_dir = home / '.local/bin'
+            data_dir.mkdir(parents=True)
+            overlay = data_dir / 'antigravity-ja-overlay.js'
+            self.run_command('python3', str(ROOT / 'lib/locale.py'), 'build', 'ja', str(overlay), '')
+            config_dir = home / '.gemini/config'
+            plugin = config_dir / 'plugins/antigravity-ja-prompt'
+            shutil.copytree(ROOT / 'plugins/antigravity-ja-prompt', plugin)
+            (plugin / 'assets').mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(ROOT / 'plugins/antigravity-zh-prompt/assets/logo.svg', plugin / 'assets/logo.svg')
+            config_file = config_dir / 'config.json'
+            config_file.write_text(json.dumps({'apiKey': secret}))
+
+            env_patch = {
+                'HOME': tmp,
+                'GEMINI_CONFIG_DIR': str(config_dir),
+                'AGY_ZH_DATA_DIR': str(data_dir),
+                'AGY_ZH_APP_DIR': str(app_dir),
+                'AGY_ZH_APPS_DIR': '',
+                'XDG_DATA_HOME': '',
+                'XDG_STATE_HOME': '',
+                'AGY_ZH_DOCTOR_PORT': str(cdp.server_port),
+            }
+            with patch.dict(os.environ, env_patch, clear=False), \
+                    patch.object(doctor_mod.platform, 'system', return_value='Linux'), \
+                    patch.object(doctor_mod.Path, 'home', return_value=home):
+                buf = io.StringIO()
+                with redirect_stdout(buf):
+                    rc = doctor_mod.run(ROOT, data_dir / 'agy-zh', 'ja', locale_mod.render_layer,
+                                        locale_mod.OVERLAY_VERSION, (58321, 58322))
+                out = buf.getvalue()
+                self.assertEqual(rc, 0, out)
+                for expected in ('Linux /', '2.43.0', '~/Antigravity-x64', 'antigravity-ja.desktop',
+                                 '~/.local/state/agy-zh/agy-ja.log', '可达', '0 项需要处理'):
+                    self.assertIn(expected, out)
+                self.assertNotIn(secret, out)
+                self.assertNotIn(tmp, out)
+
+                config_file.write_text('invalid ' + secret)
+                bad_cfg_buf = io.StringIO()
+                with redirect_stdout(bad_cfg_buf):
+                    rc_cfg = doctor_mod.run(ROOT, data_dir / 'agy-zh', 'ja', locale_mod.render_layer,
+                                            locale_mod.OVERLAY_VERSION, (58321, 58322))
+                bad_cfg_out = bad_cfg_buf.getvalue()
+                self.assertEqual(rc_cfg, 1, bad_cfg_out)
+                self.assertIn('配置无效', bad_cfg_out)
+                self.assertIn('EDITOR', bad_cfg_out)
+                self.assertNotIn('open -e', bad_cfg_out)
+                self.assertNotIn(secret, bad_cfg_out)
+
+                shutil.rmtree(app_dir)
+                desktop.unlink()
+                (plugin / 'rules/AGENTS.md').unlink()
+                buf2 = io.StringIO()
+                with redirect_stdout(buf2):
+                    rc2 = doctor_mod.run(ROOT, data_dir / 'agy-zh', 'ja', locale_mod.render_layer,
+                                         locale_mod.OVERLAY_VERSION, (58321, 58322))
+                out2 = buf2.getvalue()
+                self.assertEqual(rc2, 1, out2)
+                for expected in ('未找到 antigravity-app', '未找到桌面入口文件', '文件不完整'):
+                    self.assertIn(expected, out2)
+                self.assertNotIn('open -e', out2)
+                self.assertNotIn(secret, out2)
+                self.assertNotIn(tmp, out2)
 
     def test_zh_cn_reuses_cached_base_when_force_refresh_fails(self):
         with tempfile.TemporaryDirectory(prefix='agy-cache-') as tmp:

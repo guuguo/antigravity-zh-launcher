@@ -110,7 +110,7 @@ curl -fsSL https://raw.githubusercontent.com/guuguo/antigravity-zh-launcher/main
 
 ## 🛠️ 日常使用、更新与无痕卸载
 
-- **日常启动**：直接从 macOS「应用程序 / 启动台」或 Windows「桌面 / 开始菜单」点击 **`Antigravity 中文`**（或对应语言图标）即可。
+- **日常启动**：直接从 macOS「应用程序 / 启动台」、Linux 应用菜单或 Windows「桌面 / 开始菜单」点击 **`Antigravity 中文`**（或对应语言图标）即可。
 - **切回纯正英文原版**：退出当前会话后，直接点击原本的 **`Antigravity`** 图标——注入器与中文 Prompt 规则会自动关闭，100% 原生英文体验。
 - **自动更新**：从独立语言图标或 `agy-zh start` 启动时，每 24 小时检查一次新版本；有新版会自动更新启动器、内置词库及已安装语言的插件，并继续本次启动。更新保留现有语言选择、插件开关和快捷方式。网络不可用或下载校验失败时继续使用本地版本。
 - **立即更新**：执行 `agy-zh update`（或 `agy-ja update` 等语言命令），无需重新复制安装命令。此命令不受每日检查间隔限制。正在运行的会话在下次启动时使用新版。
@@ -127,7 +127,7 @@ agy-zh build-overlay --force # 强制重新构建最新覆盖词库脚本
 
 **一键干净卸载：**
 ```bash
-# macOS（卸载简体中文并清理缓存；其他已安装语言不受影响）
+# macOS / Linux（卸载简体中文并清理缓存；其他已安装语言不受影响）
 curl -fsSL https://raw.githubusercontent.com/guuguo/antigravity-zh-launcher/main/uninstall.sh | bash -s -- --lang zh-CN --purge
 ```
 ```powershell
@@ -141,7 +141,7 @@ curl -fsSL https://raw.githubusercontent.com/guuguo/antigravity-zh-launcher/main
 
 ## 故障排查
 
-macOS 和 Windows 都可运行 `agy-zh --doctor`，指定语言可用 `agy-zh --doctor --lang ja`。自检只读、无需 Node.js，检查原版和语言入口、CDP、词库缓存与插件，并给出日志路径和对应的修复命令。缓存状态以本机词库和模板为准。退出码 `0` 表示通过，`1` 表示有项目需要处理。
+macOS、Linux 和 Windows 都可运行 `agy-zh --doctor`，指定语言可用 `agy-zh --doctor --lang ja`。自检只读、无需 Node.js，检查原版和语言入口、CDP、词库缓存与插件，并给出日志路径和对应的修复命令。缓存状态以本机词库和模板为准。退出码 `0` 表示通过，`1` 表示有项目需要处理。
 
 ## 🔍 工作原理与技术边界说明
 
@@ -163,7 +163,7 @@ node tests/overlay.test.js
 发布新版时，先递增版本并生成文件摘要，再运行上述离线测试后推送。自动更新只接受更高版本，全部下载文件通过 SHA-256 校验后才调用安装器。
 
 ```bash
-python3 scripts/build_release.py --version 1.1.0
+python3 scripts/build_release.py --version 1.2.0
 python3 scripts/build_release.py --check
 ```
 

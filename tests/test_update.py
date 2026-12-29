@@ -10,6 +10,14 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def next_patch_version():
+    major, minor, patch = map(int, json.loads((ROOT / 'release.json').read_text())['version'].split('.'))
+    return f'{major}.{minor}.{patch + 1}'
+
+
+NEXT_VERSION = next_patch_version()
+
+
 class UpdateTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory(prefix="agy update ' space ")
@@ -39,7 +47,7 @@ class UpdateTests(unittest.TestCase):
         for language in languages:
             self.run_command('bash', str(ROOT / 'install.sh'), '--lang', language, '--no-shortcut')
 
-    def publish(self, version='1.1.1'):
+    def publish(self, version=NEXT_VERSION):
         self.run_command('python3', str(self.remote / 'scripts/build_release.py'), '--version', version)
 
     def auto(self, code=0, env=None):
@@ -67,8 +75,8 @@ class UpdateTests(unittest.TestCase):
         self.publish()
         result = self.run_command(str(self.home / '.local/bin/agy-ja'), 'update')
         self.assertNotIn('SELF_REPLACEMENT_TRAILER_MUST_NOT_RUN', result.stdout)
-        self.assertIn('已更新至 1.1.1', result.stdout)
-        self.assertEqual(json.loads((self.assets / 'release.json').read_text())['version'], '1.1.1')
+        self.assertIn(f'已更新至 {NEXT_VERSION}', result.stdout)
+        self.assertEqual(json.loads((self.assets / 'release.json').read_text())['version'], NEXT_VERSION)
         self.assertEqual(self.config.read_bytes(), config_before)
         self.assertEqual(shortcut.read_text(), 'existing shortcut sentinel')
         self.assertEqual({p.name for p in (self.assets / 'installed').iterdir()}, {'zh-CN', 'ja'})
@@ -77,10 +85,10 @@ class UpdateTests(unittest.TestCase):
         overlay = self.home / '.local/bin/antigravity-ja-overlay.js'
         self.assertIn('更新された API キー'.encode('unicode_escape').decode(), overlay.read_text())
         self.run_command('node', '--check', str(overlay))
-        self.assertIn('已是最新版本 1.1.1', self.run_command(str(self.cli), 'update').stdout)
+        self.assertIn(f'已是最新版本 {NEXT_VERSION}', self.run_command(str(self.cli), 'update').stdout)
         # Older remote versions must never downgrade a working install.
         self.publish('1.0.0')
-        self.assertIn('已是最新版本 1.1.1', self.run_command(str(self.cli), 'update').stdout)
+        self.assertIn(f'已是最新版本 {NEXT_VERSION}', self.run_command(str(self.cli), 'update').stdout)
 
     def test_auto_resumes_new_launcher_with_original_language_and_arguments(self):
         self.install('ja')
@@ -95,11 +103,28 @@ SELF_DIR="''', 1))
         result = self.run_command(str(self.cli), '--lang', 'ja', 'start', '--nogui')
         self.assertIn('NEW_LAUNCHER:ja:start --nogui', result.stdout)
         self.assertTrue((self.assets / '.update-check').is_file())
-        self.assertEqual(json.loads((self.assets / 'release.json').read_text())['version'], '1.1.1')
+        self.assertEqual(json.loads((self.assets / 'release.json').read_text())['version'], NEXT_VERSION)
         # The second daily launch doesn't touch the unavailable update source.
         (self.remote / 'release.json').unlink()
         self.assertEqual(self.auto().stdout, '')
         self.run_command(str(self.cli), 'update', code=1)  # manual bypasses daily throttle
+
+    def test_v110_updater_upgrades_cleanly_to_linux_enabled_release(self):
+        self.install('zh-CN')
+        updater = self.assets / 'lib/update.py'
+        old_updater = updater.read_text()
+        self.assertIn("'lib/linux_launcher.py', ", old_updater)
+        updater.write_text(old_updater.replace("'lib/linux_launcher.py', ", ''))
+        (self.assets / 'lib/linux_launcher.py').unlink(missing_ok=True)
+        local_manifest = self.assets / 'release.json'
+        data = json.loads(local_manifest.read_text())
+        data['version'] = '1.1.0'
+        local_manifest.write_text(json.dumps(data))
+        self.publish()
+        result = self.run_command(str(self.cli), 'update')
+        self.assertIn(f'已更新至 {NEXT_VERSION}', result.stdout)
+        self.assertEqual(json.loads(local_manifest.read_text())['version'], NEXT_VERSION)
+        self.assertIn("'lib/linux_launcher.py'", updater.read_text())
 
     def test_download_failure_and_hash_mismatch_keep_working_runtime(self):
         self.install('ja')

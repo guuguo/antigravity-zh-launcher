@@ -4,7 +4,7 @@
 Part of antigravity-zh-launcher. Mounts the locale overlay into Antigravity's
 renderer via the loopback DevTools protocol without touching app.asar.
 
-Usage: linux_launcher.py <app_dir> <overlay.js> <pid_file>
+Usage: linux_launcher.py <app_dir> <overlay.js> <pid_file> [port ...]
 `<app_dir>` is the directory containing the `antigravity-app` executable.
 Only the Python standard library is used.
 """
@@ -24,6 +24,7 @@ import urllib.request
 
 PREFERRED_PORTS = [58321, 58322, 58323, 58324, 58325]
 IGNORED_TYPES = {"worker", "service_worker", "shared_worker", "background_page"}
+SWARM_HOST_RE = re.compile(r"^swarm--swarm_board-[a-z0-9]{5}$")
 
 no_proxy_opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 stopping = False
@@ -42,8 +43,49 @@ def cdp_json(path, port, timeout=1.5):
         return json.loads(r.read(4 * 1024 * 1024).decode("utf-8"))
 
 
+def is_target_page(raw_url):
+    lower = (raw_url or "").lower()
+    if lower.startswith("data:text/html"):
+        return True
+    try:
+        u = urllib.parse.urlparse(raw_url)
+    except Exception:
+        return False
+    host = (u.hostname or "").lower()
+    return u.scheme in ("http", "https") and not u.username and host in ("127.0.0.1", "localhost", "::1")
+
+
+def is_swarm_target(target):
+    if target.get("type") != "iframe":
+        return False
+    try:
+        u = urllib.parse.urlparse(target.get("url") or "")
+    except Exception:
+        return False
+    if u.scheme != "plugin" or u.username or u.port is not None or u.path not in ("", "/") or u.query or u.fragment:
+        return False
+    return bool(SWARM_HOST_RE.match((u.hostname or "").lower()))
+
+
+def validate_ws_url(raw_url, expected_port):
+    u = urllib.parse.urlparse(raw_url or "")
+    if u.scheme != "ws":
+        raise ValueError("invalid scheme")
+    host = (u.hostname or "").lower()
+    if host not in ("127.0.0.1", "localhost"):
+        raise ValueError("non-loopback host")
+    if u.port != expected_port:
+        raise ValueError("port mismatch")
+    if not u.path.startswith("/devtools/page/"):
+        raise ValueError("invalid devtools path")
+    return u.path
+
+
 def list_procs(main_exe):
     mains, allp = [], []
+    real_exe = os.path.realpath(main_exe)
+    candidates = {main_exe, real_exe}
+    exe_name = os.path.basename(real_exe)
     try:
         out = subprocess.check_output(["ps", "-axo", "pid=,args="], text=True, stderr=subprocess.DEVNULL)
     except Exception:
@@ -60,7 +102,12 @@ def list_procs(main_exe):
         except ValueError:
             continue
         args = parts[1]
-        if not args.startswith(main_exe):
+        matched = any(args == p or args.startswith(p + " ") for p in candidates)
+        if not matched and exe_name in args:
+            exe_token = args.split(" ", 1)[0]
+            if os.path.basename(exe_token) == exe_name and os.path.realpath(exe_token) == real_exe:
+                matched = True
+        if not matched:
             continue
         allp.append(pid)
         if "--type=" not in args:
@@ -171,9 +218,10 @@ class WS:
 
 
 def ensure_injected(target, port, source, fp):
-    ws_path = urllib.parse.urlparse(target["webSocketDebuggerUrl"]).path
-    if not ws_path.startswith("/devtools/page/"):
+    is_swarm = is_swarm_target(target)
+    if not is_target_page(target.get("url", "")) and not is_swarm:
         return "skip"
+    ws_path = target.get("_ws_path") or validate_ws_url(target.get("webSocketDebuggerUrl", ""), port)
     ws = WS(port, ws_path)
     try:
         check = ("window.__antigravityZhPatchInstalled === true && "
@@ -186,19 +234,35 @@ def ensure_injected(target, port, source, fp):
         except Exception:
             pass
         wrapped = "window.__antigravityZhPatchRequestedFingerprint = " + json.dumps(fp) + ";\n" + source
-        try:
-            ws.call("Page.enable", timeout=3)
+        if is_swarm:
+            host = urllib.parse.urlparse(target["url"]).hostname
+            wrapped = (
+                "(() => { if (location.protocol !== 'plugin:' || location.hostname !== "
+                + json.dumps(host)
+                + " || (location.pathname !== '/' && location.pathname !== '') || "
+                "!document.querySelector('[data-testid=\"swarm-tabs\"]') || "
+                "!document.querySelector('[data-testid=\"swarm-empty-state\"]')) return;\n"
+                + wrapped
+                + "\n})()"
+            )
+        else:
+            try:
+                ws.call("Page.enable", timeout=3)
+            except Exception:
+                pass
             ws.call("Page.addScriptToEvaluateOnNewDocument", {"source": wrapped}, timeout=3)
-        except Exception:
-            pass
         ws.call("Runtime.evaluate", {"expression": wrapped, "awaitPromise": False}, timeout=15)
-        return "injected"
+        verify = ws.call("Runtime.evaluate", {"expression": check, "returnByValue": True}, timeout=3)
+        if (verify.get("result") or {}).get("value") is True:
+            return "injected"
+        return "none"
     finally:
         ws.close()
 
 
-def select_free_port():
-    for port in PREFERRED_PORTS:
+def select_free_port(ports=None):
+    candidates = ports if ports else PREFERRED_PORTS
+    for port in candidates:
         s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         try:
             s.bind(("127.0.0.1", port))
@@ -207,7 +271,7 @@ def select_free_port():
             pass
         finally:
             s.close()
-    raise RuntimeError("候选调试端口均被占用: " + str(PREFERRED_PORTS))
+    raise RuntimeError("候选调试端口均被占用: " + str(candidates))
 
 
 def write_pidfile(pid_file):
@@ -232,7 +296,7 @@ def remove_pidfile(pid_file):
         pass
 
 
-def acquire_port(main_exe):
+def acquire_port(main_exe, ports=None):
     mains, allp = list_procs(main_exe)
     for _pid, dport in mains:
         if dport > 0:
@@ -254,7 +318,7 @@ def acquire_port(main_exe):
             time.sleep(0.25)
         if list_procs(main_exe)[1]:
             raise RuntimeError("Antigravity 未能自动退出，请保存工作并手动关闭后重试")
-    port = select_free_port()
+    port = select_free_port(ports)
     if not os.path.isfile(main_exe):
         raise RuntimeError("未找到可执行文件: " + main_exe)
     args = [main_exe, f"--remote-debugging-port={port}", "--remote-debugging-address=127.0.0.1"]
@@ -274,7 +338,7 @@ def acquire_port(main_exe):
     raise RuntimeError(f"等待调试端口 {port} 就绪超时")
 
 
-def run(app_dir, overlay_path, pid_file):
+def run(app_dir, overlay_path, pid_file, ports=None):
     main_exe = os.path.join(app_dir, "antigravity-app")
     with open(overlay_path, "r", encoding="utf-8") as f:
         source = f.read()
@@ -282,9 +346,10 @@ def run(app_dir, overlay_path, pid_file):
     signal.signal(signal.SIGTERM, _sig)
     signal.signal(signal.SIGINT, _sig)
     signal.signal(signal.SIGHUP, _sig)
-    port = acquire_port(main_exe)
+    port = acquire_port(main_exe, ports)
     write_pidfile(pid_file)
     print(f"[成功] 已进入 Antigravity 监视状态 (端口 {port})")
+    logged_errors = set()
     try:
         while not stopping:
             _mains, allp = list_procs(main_exe)
@@ -295,14 +360,21 @@ def run(app_dir, overlay_path, pid_file):
             except Exception:
                 targets = []
             for t in targets:
-                if t.get("type") in IGNORED_TYPES or t.get("type") != "page":
+                if t.get("type") in IGNORED_TYPES:
                     continue
-                if not (t.get("webSocketDebuggerUrl") or "").startswith(f"ws://127.0.0.1:{port}/devtools/page/"):
+                try:
+                    t["_ws_path"] = validate_ws_url(t.get("webSocketDebuggerUrl", ""), port)
+                except ValueError:
                     continue
                 try:
                     ensure_injected(t, port, source, fp)
-                except Exception:
+                except (ConnectionError, EOFError, TimeoutError, OSError):
                     pass
+                except Exception as exc:
+                    key = (t.get("id") or t.get("url") or "", str(exc))
+                    if key not in logged_errors:
+                        logged_errors.add(key)
+                        sys.stderr.write(f"[警告] 注入目标失败 ({key[0]}): {key[1]}\n")
             time.sleep(1.0)
     finally:
         remove_pidfile(pid_file)
@@ -311,10 +383,13 @@ def run(app_dir, overlay_path, pid_file):
 
 def main():
     if len(sys.argv) < 4:
-        sys.stderr.write("usage: linux_launcher.py <app_dir> <overlay.js> <pid_file>\n")
+        sys.stderr.write("usage: linux_launcher.py <app_dir> <overlay.js> <pid_file> [port ...]\n")
         return 2
+    ports = None
+    if len(sys.argv) > 4:
+        ports = [int(p) for p in sys.argv[4:]]
     try:
-        run(sys.argv[1], sys.argv[2], sys.argv[3])
+        run(sys.argv[1], sys.argv[2], sys.argv[3], ports)
     except Exception as exc:
         sys.stderr.write(f"[错误] {exc}\n")
         return 1

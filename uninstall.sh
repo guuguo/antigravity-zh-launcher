@@ -11,7 +11,7 @@ DRY_RUN=false
 
 usage() {
   cat <<'EOF'
-Antigravity 双入口中文启动器卸载脚本 (macOS)
+Antigravity 双入口中文启动器卸载脚本 (macOS / Linux)
 
 用法:
   ./uninstall.sh [选项]
@@ -123,12 +123,13 @@ if [[ -d "$PLUGIN_DEST" ]]; then
 fi
 
 if [[ "$OS" == "Linux" ]]; then
-  desktop="$HOME/.local/share/applications/antigravity-$LANG_CODE.desktop"
+  apps_dir="${AGY_ZH_APPS_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/applications}"
+  desktop="$apps_dir/antigravity-$LANG_CODE.desktop"
   if [[ -f "$desktop" ]]; then rm -f "$desktop"; echo "[成功] 已删除桌面入口: $desktop"; fi
   if [[ -f "$DATA_DIR/launch-$LANG_CODE.sh" ]]; then rm -f "$DATA_DIR/launch-$LANG_CODE.sh"; echo "[成功] 已删除启动脚本: $DATA_DIR/launch-$LANG_CODE.sh"; fi
-  icon="$HOME/.local/share/icons/hicolor/256x256/apps/antigravity-$LANG_CODE.png"
+  icon="${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor/256x256/apps/antigravity-$LANG_CODE.png"
   if [[ -f "$icon" ]]; then rm -f "$icon"; fi
-  command -v update-desktop-database >/dev/null 2>&1 && update-desktop-database "$HOME/.local/share/applications" >/dev/null 2>&1 || true
+  command -v update-desktop-database >/dev/null 2>&1 && update-desktop-database "$apps_dir" >/dev/null 2>&1 || true
 elif [[ -n "${AGY_ZH_APPS_DIR:-}" ]]; then
   app="$AGY_ZH_APPS_DIR/$APP_NAME.app"
   if [[ -d "$app" ]]; then
@@ -173,4 +174,8 @@ if [[ "$PURGE_ENGINE" == "true" && "$LANG_CODE" == zh-CN ]]; then
 fi
 
 echo ""
-echo "卸载完成。原版 Antigravity.app 及原有配置保持完整无损。"
+if [[ "$OS" == "Linux" ]]; then
+  echo "卸载完成。原版 antigravity-app 及原有配置保持完整无损。"
+else
+  echo "卸载完成。原版 Antigravity.app 及原有配置保持完整无损。"
+fi

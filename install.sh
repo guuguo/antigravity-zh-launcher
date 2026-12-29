@@ -91,7 +91,14 @@ if ! AGY_ZH_DATA_DIR="$STAGE" bash "$SOURCE_ROOT/bin/agy-zh" "${BUILD_ARGS[@]}";
   exit 1
 fi
 mkdir -p "$ASSETS/lib" "$ASSETS/locales" "$ASSETS/installed" "$DATA_DIR" "$PLUGIN_DEST/assets" "$PLUGIN_DEST/rules"
-cp "$SOURCE_ROOT"/lib/{locale.py,overlay.js,zh-overlay.py,doctor.py,update.py,linux_launcher.py} "$ASSETS/lib/"
+cp "$SOURCE_ROOT"/lib/{locale.py,overlay.js,zh-overlay.py,doctor.py,update.py} "$ASSETS/lib/"
+# Existing v1.1.0 updaters do not download lib/linux_launcher.py before invoking the new install.sh.
+if [[ -f "$SOURCE_ROOT/lib/linux_launcher.py" ]]; then
+  cp "$SOURCE_ROOT/lib/linux_launcher.py" "$ASSETS/lib/"
+elif [[ "$(uname -s)" == Linux ]]; then
+  echo '[错误] 缺少 Linux 启动组件: lib/linux_launcher.py' >&2
+  exit 1
+fi
 cp "$SOURCE_ROOT"/locales/*.json "$ASSETS/locales/"
 # Replace the launcher inode so a running Bash update cannot read the new tail.
 CLI_STAGE="$(mktemp "$LOCAL_BIN/.agy-zh.XXXXXX")"

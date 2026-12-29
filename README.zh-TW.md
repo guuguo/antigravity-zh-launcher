@@ -2,7 +2,7 @@
 
 # Antigravity 無損多語言啟動器（繁體中文）
 
-> **支援系統**：macOS & Windows（內建原生腳本，**無需安裝 Node.js**）  
+> **支援系統**：macOS / Linux & Windows（內建原生腳本，**無需安裝 Node.js**）  
 > **中文化範圍**：主工作台、設定面板、MCP / 擴充市集、Skills & Rules、代理程式與自動化、懸浮提示 (Tooltip)、首次啟動引導頁 ＋ **AI 思考過程與回答全鏈路繁體中文化**
 
 不解包、不改寫 `app.asar`、不破壞官方簽章。在保留原版英文 `Antigravity` 的同時，新增獨立的 **「Antigravity 繁體中文」** 雙圖示入口，官方自動更新後依然有效。

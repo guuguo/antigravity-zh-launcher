@@ -2,7 +2,7 @@
 
 # Antigravity Non-Intrusive Multilingual Launcher
 
-> **Platforms**: macOS & Windows (native system scripts, **zero Node.js runtime dependency**)  
+> **Platforms**: macOS, Linux & Windows (native system scripts, **zero Node.js runtime dependency**)  
 > **Coverage**: Main workbench, Settings panel, MCP & Plugin Marketplace, Skills & Rules, Agents & Automations, Hover Tooltips, Onboarding dialog + **AI Thinking & Response Localization**  
 > **Languages**: 9 languages (`zh-CN`, `zh-TW`, `ja`, `ko`, `es`, `fr`, `de`, `ru`, `pt-BR`)
 
