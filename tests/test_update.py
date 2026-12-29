@@ -126,6 +126,20 @@ SELF_DIR="''', 1))
         self.assertEqual(json.loads(local_manifest.read_text())['version'], NEXT_VERSION)
         self.assertIn("'lib/linux_launcher.py'", updater.read_text())
 
+    def test_proxy_config_is_used_for_updates(self):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location('agy_update_proxy', ROOT / 'lib/update.py')
+        update_mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(update_mod)
+        with tempfile.TemporaryDirectory(prefix='agy update proxy ') as tmp:
+            root = Path(tmp)
+            (root / 'config.json').write_text('{"proxy": "http://127.0.0.1:7890"}', encoding='utf-8')
+            self.assertEqual(update_mod.proxy_url(root), 'http://127.0.0.1:7890')
+            (root / 'config.json').write_text('{}', encoding='utf-8')
+            self.assertEqual(update_mod.proxy_url(root), '')
+            (root / 'config.json').write_text('not json', encoding='utf-8')
+            self.assertEqual(update_mod.proxy_url(root), '')
+
     def test_download_failure_and_hash_mismatch_keep_working_runtime(self):
         self.install('ja')
         config_before, cli_before = self.config.read_bytes(), self.cli.read_bytes()

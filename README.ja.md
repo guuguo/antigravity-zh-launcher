@@ -35,6 +35,20 @@ curl -fsSL https://raw.githubusercontent.com/guuguo/antigravity-zh-launcher/main
 & ([scriptblock]::Create((irm https://raw.githubusercontent.com/guuguo/antigravity-zh-launcher/main/install.ps1))) --lang ja
 ```
 
+### プロキシ設定（3 OS ネイティブ対応）
+
+**macOS / Linux：**
+```bash
+curl -fsSL https://raw.githubusercontent.com/guuguo/antigravity-zh-launcher/main/install.sh | bash -s -- --proxy http://127.0.0.1:7890
+```
+
+**Windows PowerShell：**
+```powershell
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/guuguo/antigravity-zh-launcher/main/install.ps1))) --proxy http://127.0.0.1:7890
+```
+
+> プロキシ設定は保存され、Antigravity の起動と自動更新の両方に適用されます。`http://`、`https://`、`socks5://` に対応（ユーザー名・パスワード認証は未対応）。インストール後は `agy-zh proxy status` で確認、`agy-zh proxy <url>` で変更、`agy-zh proxy off` で解除できます。
+
 ローカルクローンから導入する場合：`bash install.sh --lang ja` / `powershell -ExecutionPolicy Bypass -File .\install.ps1 --lang ja`
 
 ## 🛠️ 使い方・アンインストール
@@ -42,6 +56,7 @@ curl -fsSL https://raw.githubusercontent.com/guuguo/antigravity-zh-launcher/main
 - **起動**：アプリケーションフォルダ / デスクトップの **`Antigravity 日本語`** アイコン、または `agy-ja start` で起動します。
 - **元の英語版に戻す**：セッション終了後に元の **`Antigravity`** アイコンから起動すると、日本語プロンプト設定も自動でオフになります。
 - **他言語の追加**：`zh-CN` / `zh-TW` / `ja` / `ko` / `es` / `fr` / `de` / `ru` / `pt-BR` の 9 言語に対応。
+- **プロキシ**：`agy-zh proxy <url>` で起動・更新のプロキシを設定、`agy-zh proxy status` で確認、`agy-zh proxy off` で解除できます。
 
 ```bash
 # アンインストール（macOS）

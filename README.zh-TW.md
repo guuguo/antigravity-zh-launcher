@@ -35,10 +35,25 @@ curl -fsSL https://raw.githubusercontent.com/guuguo/antigravity-zh-launcher/main
 & ([scriptblock]::Create((irm https://raw.githubusercontent.com/guuguo/antigravity-zh-launcher/main/install.ps1))) --lang zh-TW
 ```
 
+### 設定代理（三平台原生支援）
+
+**macOS / Linux：**
+```bash
+curl -fsSL https://raw.githubusercontent.com/guuguo/antigravity-zh-launcher/main/install.sh | bash -s -- --proxy http://127.0.0.1:7890
+```
+
+**Windows PowerShell：**
+```powershell
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/guuguo/antigravity-zh-launcher/main/install.ps1))) --proxy http://127.0.0.1:7890
+```
+
+> 代理設定會持久保存，啟動 Antigravity 與自動更新下載均會使用；支援 `http://`、`https://`、`socks5://`（暫不支援帳號密碼認證）。安裝後可用 `agy-zh proxy status` 查看、`agy-zh proxy <url>` 修改、`agy-zh proxy off` 關閉。
+
 ## 🛠️ 日常使用與無痕解除安裝
 
 - **啟動**：直接點擊應用程式或桌面上的 **`Antigravity 繁體中文`** 圖示，或執行 `agy-zh-tw start`。
 - **切回原版英文**：關閉視窗後點擊原本的 **`Antigravity`** 圖示即可，繁中語言規則外掛會自動關閉。
+- **代理設定**：`agy-zh proxy <url>` 設定啟動與更新代理，`agy-zh proxy status` 查看，`agy-zh proxy off` 關閉。
 
 ```bash
 # 解除安裝（macOS）

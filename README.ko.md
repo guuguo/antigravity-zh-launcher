@@ -35,11 +35,26 @@ curl -fsSL https://raw.githubusercontent.com/guuguo/antigravity-zh-launcher/main
 & ([scriptblock]::Create((irm https://raw.githubusercontent.com/guuguo/antigravity-zh-launcher/main/install.ps1))) --lang ko
 ```
 
+### 프록시 설정 (3개 OS 네이티브 지원)
+
+**macOS / Linux:**
+```bash
+curl -fsSL https://raw.githubusercontent.com/guuguo/antigravity-zh-launcher/main/install.sh | bash -s -- --proxy http://127.0.0.1:7890
+```
+
+**Windows PowerShell:**
+```powershell
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/guuguo/antigravity-zh-launcher/main/install.ps1))) --proxy http://127.0.0.1:7890
+```
+
+> 프록시 설정은 저장되며 Antigravity 실행과 자동 업데이트 다운로드 모두에 적용됩니다. `http://`, `https://`, `socks5://`를 지원합니다(사용자 이름/비밀번호 인증 미지원). 설치 후 `agy-zh proxy status`로 확인, `agy-zh proxy <url>`로 변경, `agy-zh proxy off`로 해제할 수 있습니다.
+
 ## 🛠️ 사용 및 깔끔한 제거
 
 - **실행**: 응용 프로그램 / 바탕화면의 **`Antigravity 한국어`** 아이콘 클릭 또는 `agy-ko start` 실행.
 - **순정 영문판 전환**: 종료 후 기존 **`Antigravity`** 아이콘으로 실행하면 한국어 프롬프트 규칙도 자동으로 꺼집니다.
 - **9개 언어 지원**: `zh-CN`, `zh-TW`, `ja`, `ko`, `es`, `fr`, `de`, `ru`, `pt-BR`.
+- **프록시**: `agy-zh proxy <url>`로 실행/업데이트 프록시를 설정하고, `agy-zh proxy status`로 확인, `agy-zh proxy off`로 해제합니다.
 
 ```bash
 # 제거 (macOS)

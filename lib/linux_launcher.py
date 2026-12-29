@@ -322,7 +322,8 @@ def acquire_port(main_exe, ports=None):
     if not os.path.isfile(main_exe):
         raise RuntimeError("未找到可执行文件: " + main_exe)
     args = [main_exe, f"--remote-debugging-port={port}", "--remote-debugging-address=127.0.0.1"]
-    proxy = os.environ.get("HTTPS_PROXY") or os.environ.get("https_proxy") or os.environ.get("HTTP_PROXY") or os.environ.get("http_proxy") or ""
+    proxy = (os.environ.get("AGY_ZH_PROXY") or os.environ.get("HTTPS_PROXY") or os.environ.get("https_proxy")
+             or os.environ.get("HTTP_PROXY") or os.environ.get("http_proxy") or "")
     if proxy:
         args += [f"--proxy-server={proxy}", "--proxy-bypass-list=localhost;127.0.0.1;::1"]
     print(f"[信息] 启动 Antigravity 语言会话 (调试端口 {port})...")

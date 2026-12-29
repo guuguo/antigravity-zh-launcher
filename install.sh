@@ -2,6 +2,7 @@
 set -euo pipefail
 REPO_RAW_BASE="${AGY_ZH_REPO_RAW:-https://raw.githubusercontent.com/guuguo/antigravity-zh-launcher/main}"
 LANG_CODE="zh-CN"
+PROXY=""
 UPDATE_ENGINE=false
 CREATE_SHORTCUT=true
 DRY_RUN=false
@@ -9,8 +10,9 @@ SELF_UPDATE="${AGY_ZH_SELF_UPDATE:-0}"
 usage() {
   cat <<'EOF'
 Antigravity 多语言独立启动器（默认：zh-CN / Antigravity 中文）
-用法: bash install.sh [--lang <code>] [--update-engine] [--no-shortcut] [--dry-run]
+用法: bash install.sh [--lang <code>] [--proxy <url>] [--update-engine] [--no-shortcut] [--dry-run]
 语言: zh-CN zh-TW ja ko es fr de ru pt-BR
+--proxy <url>    设置启动代理（支持 http/https/socks5，如 http://127.0.0.1:7890）
 --update-engine  刷新简体中文上游词库；其他语言随安装包更新
 --no-shortcut    仅安装命令行与 Prompt 插件
 --dry-run        显示安装计划，不写入用户目录或运行应用
@@ -20,6 +22,8 @@ while [[ $# -gt 0 ]]; do
   case "$1" in
     --lang) [[ $# -ge 2 ]] || { echo '[错误] --lang 缺少语言代码' >&2; exit 1; }; LANG_CODE="$2"; shift 2 ;;
     --lang=*) LANG_CODE="${1#*=}"; shift ;;
+    --proxy) [[ $# -ge 2 && -n "$2" ]] || { echo '[错误] --proxy 缺少代理地址' >&2; exit 1; }; PROXY="$2"; shift 2 ;;
+    --proxy=*) PROXY="${1#*=}"; shift ;;
     --update-engine) UPDATE_ENGINE=true; shift ;;
     --no-shortcut) CREATE_SHORTCUT=false; shift ;;
     --dry-run) DRY_RUN=true; shift ;;
@@ -28,6 +32,24 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 case "$LANG_CODE" in zh-CN|zh-TW|ja|ko|es|fr|de|ru|pt-BR) ;; *) echo "[错误] 不支持的语言: $LANG_CODE" >&2; usage >&2; exit 1 ;; esac
+if [[ -n "$PROXY" ]]; then
+  if ! python3 - "$PROXY" <<'PY'
+import sys
+import urllib.parse
+try:
+    u = urllib.parse.urlparse(sys.argv[1])
+except Exception:
+    sys.exit(1)
+if (u.scheme not in ('http', 'https', 'socks5') or not u.hostname or u.port is None
+        or u.username is not None or u.password is not None
+        or u.path not in ('', '/') or u.query or u.fragment):
+    sys.exit(1)
+PY
+  then
+    echo "[错误] 代理地址无效: $PROXY（示例: http://127.0.0.1:7890）" >&2
+    exit 1
+  fi
+fi
 for cmd in python3 curl; do
   command -v "$cmd" >/dev/null || { echo "[错误] 缺少工具: $cmd" >&2; exit 1; }
 done
@@ -65,7 +87,7 @@ ASSETS="$LOCAL_BIN/agy-i18n"
 CONFIG_DIR="${GEMINI_CONFIG_DIR:-$HOME/.gemini/config}"
 PLUGIN_DEST="$CONFIG_DIR/plugins/$PLUGIN_NAME"
 if [[ "$DRY_RUN" == true ]]; then
-  echo "[dry-run] $LANG_CODE → $APP_NAME; CLI: $LOCAL_BIN/$COMMAND_NAME; plugin: $PLUGIN_DEST; shortcut: $CREATE_SHORTCUT"
+  echo "[dry-run] $LANG_CODE → $APP_NAME; CLI: $LOCAL_BIN/$COMMAND_NAME; plugin: $PLUGIN_DEST; shortcut: $CREATE_SHORTCUT; proxy: ${PROXY:-未配置}"
   exit 0
 fi
 case "$(uname -s)" in
@@ -121,6 +143,9 @@ cp "$SOURCE_ROOT/plugins/antigravity-zh-prompt/assets/logo.svg" "$PLUGIN_DEST/as
 if [[ "$SELF_UPDATE" != 1 ]]; then
   "$LOCAL_BIN/agy-zh" --lang "$LANG_CODE" prompt off >/dev/null
   cp "$SOURCE_ROOT/release.json" "$ASSETS/release.json"
+  if [[ -n "$PROXY" ]]; then
+    "$LOCAL_BIN/agy-zh" --lang "$LANG_CODE" proxy "$PROXY" >/dev/null
+  fi
 fi
 touch "$ASSETS/installed/$LANG_CODE"
 if [[ "$LANG_CODE" == zh-CN ]]; then rm -f "$LOCAL_BIN/antigravity-hans"; fi

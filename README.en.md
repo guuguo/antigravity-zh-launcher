@@ -76,6 +76,20 @@ curl -fsSL https://raw.githubusercontent.com/guuguo/antigravity-zh-launcher/main
 & ([scriptblock]::Create((irm https://raw.githubusercontent.com/guuguo/antigravity-zh-launcher/main/install.ps1))) --lang ja
 ```
 
+### Configure a Proxy (Native on All Three Platforms)
+
+**macOS / Linux:**
+```bash
+curl -fsSL https://raw.githubusercontent.com/guuguo/antigravity-zh-launcher/main/install.sh | bash -s -- --proxy http://127.0.0.1:7890
+```
+
+**Windows PowerShell:**
+```powershell
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/guuguo/antigravity-zh-launcher/main/install.ps1))) --proxy http://127.0.0.1:7890
+```
+
+> The proxy setting is persisted and used for both Antigravity launches and auto-update downloads. `http://`, `https://` and `socks5://` are supported (no username/password auth). After installation, use `agy-zh proxy status`, `agy-zh proxy <url>` or `agy-zh proxy off` to view, update or disable it.
+
 | Code (`--lang`) | Language | App Shortcut Name | CLI Alias |
 | :--- | :--- | :--- | :--- |
 | `zh-CN` | 简体中文 (Default) | `Antigravity 中文` | `agy-zh` |
@@ -94,6 +108,7 @@ curl -fsSL https://raw.githubusercontent.com/guuguo/antigravity-zh-launcher/main
 
 - **Launch localized mode**: Click the generated shortcut (`Antigravity 日本語`, `Antigravity 한국어`, `Antigravity 中文`, etc.) or run `agy-ja start`.
 - **Switch back to original English**: Quit the localized session and open the original `Antigravity` icon—the prompt plugin turns off automatically.
+- **Proxy**: `agy-zh proxy <url>` sets the launch/update proxy, `agy-zh proxy status` shows it, `agy-zh proxy off` disables it.
 
 ```bash
 # Clean uninstall for a specific language (other installed languages stay intact)
@@ -104,7 +119,7 @@ curl -fsSL https://raw.githubusercontent.com/guuguo/antigravity-zh-launcher/main
 & ([scriptblock]::Create((irm https://raw.githubusercontent.com/guuguo/antigravity-zh-launcher/main/uninstall.ps1))) --lang ja --purge
 ```
 
-Flags: `--no-shortcut` · `--update-engine` · `--dry-run` · `--help` (Windows also accepts `-Lang`, `-NoShortcut`, `-UpdateEngine`, `-DryRun`).
+Flags: `--proxy <url>` · `--no-shortcut` · `--update-engine` · `--dry-run` · `--help` (Windows also accepts `-Lang`, `-Proxy`, `-NoShortcut`, `-UpdateEngine`, `-DryRun`).
 
 ---
 

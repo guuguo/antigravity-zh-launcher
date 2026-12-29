@@ -681,6 +681,65 @@ assert.equal(context.window.__antigravityI18nInstalled, undefined);
             self.assertEqual(allp, [101, 102, 104])
             self.assertEqual(mains, [(101, 58321), (104, 0)])
 
+    def test_proxy_config_commands(self):
+        with tempfile.TemporaryDirectory(prefix="agy proxy ' ") as tmp:
+            config = Path(tmp) / 'config.json'
+            env = dict(os.environ, HOME=tmp, AGY_ZH_PROXY_CONFIG=str(config))
+            launcher = ROOT / 'bin/agy-zh'
+
+            out = self.run_command('bash', str(launcher), '--lang', 'zh-CN', 'proxy', 'status', env=env).stdout
+            self.assertIn('未配置', out)
+
+            out = self.run_command('bash', str(launcher), '--lang', 'zh-CN', 'proxy', 'http://127.0.0.1:7890', env=env).stdout
+            self.assertIn('已配置', out)
+            self.assertEqual(json.loads(config.read_text())['proxy'], 'http://127.0.0.1:7890')
+
+            out = self.run_command('bash', str(launcher), '--lang', 'zh-CN', 'proxy', 'status', env=env).stdout
+            self.assertIn('http://127.0.0.1:7890', out)
+
+            result = self.run_command('bash', str(launcher), '--lang', 'zh-CN', 'proxy', 'not-a-proxy', env=env, ok=False)
+            self.assertIn('无效', result.stderr)
+
+            self.run_command('bash', str(launcher), '--lang', 'zh-CN', 'proxy', 'socks5://127.0.0.1:1080', env=env)
+            self.assertEqual(json.loads(config.read_text())['proxy'], 'socks5://127.0.0.1:1080')
+
+            out = self.run_command('bash', str(launcher), '--lang', 'zh-CN', 'proxy', 'off', env=env).stdout
+            self.assertIn('已关闭', out)
+            self.assertNotIn('proxy', json.loads(config.read_text()))
+
+    def test_linux_launcher_proxy_priority(self):
+        spec = importlib.util.spec_from_file_location('linux_launcher_proxy', ROOT / 'lib/linux_launcher.py')
+        linux_launcher = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(linux_launcher)
+
+        calls = []
+
+        class FakePopen:
+            def __init__(self, args, **kwargs):
+                calls.append(args)
+
+        with tempfile.TemporaryDirectory(prefix='agy linux proxy ') as tmp:
+            exe = Path(tmp) / 'antigravity-app'
+            exe.write_text('#!/bin/sh\n')
+            exe.chmod(0o755)
+            env = dict(os.environ, AGY_ZH_PROXY='http://127.0.0.1:7890', HTTPS_PROXY='http://env-proxy:3128')
+            with patch.object(linux_launcher, 'list_procs', return_value=([], [])), \
+                    patch.object(linux_launcher.subprocess, 'Popen', FakePopen), \
+                    patch.object(linux_launcher, 'select_free_port', return_value=58321), \
+                    patch.object(linux_launcher, 'cdp_json', return_value={}), \
+                    patch.dict(os.environ, env, clear=True):
+                self.assertEqual(linux_launcher.acquire_port(str(exe)), 58321)
+            self.assertIn('--proxy-server=http://127.0.0.1:7890', calls[0])
+            self.assertIn('--proxy-bypass-list=localhost;127.0.0.1;::1', calls[0])
+
+            with patch.object(linux_launcher, 'list_procs', return_value=([], [])), \
+                    patch.object(linux_launcher.subprocess, 'Popen', FakePopen), \
+                    patch.object(linux_launcher, 'select_free_port', return_value=58321), \
+                    patch.object(linux_launcher, 'cdp_json', return_value={}), \
+                    patch.dict(os.environ, {'HTTPS_PROXY': 'http://env-proxy:3128'}, clear=True):
+                self.assertEqual(linux_launcher.acquire_port(str(exe)), 58321)
+            self.assertIn('--proxy-server=http://env-proxy:3128', calls[1])
+
     def test_linux_doctor(self):
         secret = 'AGY_LINUX_DOCTOR_SECRET'
         doc_spec = importlib.util.spec_from_file_location('agy_doctor', ROOT / 'lib/doctor.py')

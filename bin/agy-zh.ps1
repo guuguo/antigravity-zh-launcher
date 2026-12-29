@@ -236,6 +236,7 @@ $ShortcutName   = $meta.appName + '.lnk'
 $OverlayUrl     = if ($env:AGY_ZH_OVERLAY_URL) { $env:AGY_ZH_OVERLAY_URL } else { 'https://raw.githubusercontent.com/yuexps/Antigravity-Hans/main/resources/antigravity-hans-overlay.js' }
 $ConfigDir      = if ($env:GEMINI_CONFIG_DIR) { $env:GEMINI_CONFIG_DIR } else { Join-Path $env:USERPROFILE '.gemini\config' }
 $ConfigFile     = Join-Path $ConfigDir 'config.json'
+$ProxyConfig    = if ($env:AGY_ZH_PROXY_CONFIG) { $env:AGY_ZH_PROXY_CONFIG } else { Join-Path $AssetRoot 'config.json' }
 $PluginDir      = Join-Path $ConfigDir "plugins\$PluginName"
 $WatcherPidFile = Join-Path $LogsDir $(if ($Lang -eq 'zh-CN') { 'watcher.pid' } else { $meta.command + '.pid' })
 $LogFile        = Join-Path $LogsDir $(if ($Lang -eq 'zh-CN') { 'agy-zh.log' } else { $meta.command + '.log' })
@@ -248,6 +249,60 @@ $script:CdpHttpHandler.UseProxy = $false
 $script:CdpHttpClient = [System.Net.Http.HttpClient]::new($script:CdpHttpHandler)
 $script:CdpHttpClient.Timeout = [TimeSpan]::FromMilliseconds(1500)
 $script:CdpCmdId = 1
+
+function Get-AgyProxy {
+    if (-not (Test-Path -LiteralPath $ProxyConfig -PathType Leaf)) { return '' }
+    try {
+        $raw = Get-Content -Raw -Encoding UTF8 -LiteralPath $ProxyConfig
+        if ([string]::IsNullOrWhiteSpace($raw)) { return '' }
+        $data = $raw | ConvertFrom-Json
+        $value = $data.proxy
+        if ($null -ne $value -and $value -is [string]) { return $value }
+    } catch {}
+    return ''
+}
+
+function Set-AgyProxy {
+    param([string]$Value)
+    $data = [PSCustomObject]@{}
+    if (Test-Path -LiteralPath $ProxyConfig -PathType Leaf) {
+        try {
+            $raw = Get-Content -Raw -Encoding UTF8 -LiteralPath $ProxyConfig
+            if (-not [string]::IsNullOrWhiteSpace($raw)) {
+                $parsed = $raw | ConvertFrom-Json
+                if ($null -ne $parsed) { $data = $parsed }
+            }
+        } catch { $data = [PSCustomObject]@{} }
+    }
+    if ($data.PSObject.Properties.Name -contains 'proxy') {
+        if ([string]::IsNullOrWhiteSpace($Value)) {
+            $data.PSObject.Properties.Remove('proxy')
+        } else {
+            $data.proxy = $Value
+        }
+    } elseif (-not [string]::IsNullOrWhiteSpace($Value)) {
+        $data | Add-Member -NotePropertyName 'proxy' -NotePropertyValue $Value -Force
+    }
+    $dir = Split-Path -Parent $ProxyConfig
+    if (-not [string]::IsNullOrWhiteSpace($dir) -and -not (Test-Path $dir)) {
+        New-Item -ItemType Directory -Force -Path $dir | Out-Null
+    }
+    $json = ($data | ConvertTo-Json -Depth 20) + "`n"
+    $tmpPath = Join-Path $dir ('.config.' + [System.Guid]::NewGuid().ToString('N') + '.tmp')
+    [System.IO.File]::WriteAllText($tmpPath, $json, [System.Text.UTF8Encoding]::new($false))
+    Move-Item -Force $tmpPath $ProxyConfig
+}
+
+function Test-AgyProxyUrl {
+    param([string]$Value)
+    $uri = $null
+    if (-not [Uri]::TryCreate($Value, [UriKind]::Absolute, [ref]$uri)) { return $false }
+    if ($uri.Scheme -notin @('http', 'https', 'socks5')) { return $false }
+    if ($uri.IsDefaultPort) { return $false }
+    if ($uri.UserInfo) { return $false }
+    if ($uri.AbsolutePath -ne '/' -or $uri.Query -or $uri.Fragment) { return $false }
+    return $true
+}
 
 function Set-ZhPluginEnabled {
     param([bool]$Enabled)
@@ -829,7 +884,21 @@ function Start-CdpWatchLoop {
         }
         $port = if ($FixedPort -gt 0) { $FixedPort } else { Get-FreeLoopbackPort }
         & $writeStep 'INFO' $TagInfo "$(Resolve-ZhText '[3/4] \u6b63\u5728\u542f\u52a8 Antigravity \u4e2d\u6587\u8c03\u8bd5\u4f1a\u8bdd (\u7aef\u53e3') $port)..." ''
-        $null = Start-AntigravityProcess -ExePath $origExe -Arguments @("--remote-debugging-port=$port", '--remote-debugging-address=127.0.0.1')
+        $launchArgs = @("--remote-debugging-port=$port", '--remote-debugging-address=127.0.0.1')
+        $proxyValue = Get-AgyProxy
+        if ($proxyValue) {
+            $launchArgs += "--proxy-server=$proxyValue"
+            $launchArgs += '--proxy-bypass-list=localhost;127.0.0.1;::1'
+            $env:HTTP_PROXY = $proxyValue
+            $env:HTTPS_PROXY = $proxyValue
+            $env:ALL_PROXY = $proxyValue
+            $env:http_proxy = $proxyValue
+            $env:https_proxy = $proxyValue
+            $env:all_proxy = $proxyValue
+            if ([string]::IsNullOrWhiteSpace($env:NO_PROXY)) { $env:NO_PROXY = 'localhost,127.0.0.1,::1' }
+            if ([string]::IsNullOrWhiteSpace($env:no_proxy)) { $env:no_proxy = $env:NO_PROXY }
+        }
+        $null = Start-AntigravityProcess -ExePath $origExe -Arguments $launchArgs
         Write-LaunchState -StateFile $StateFile -Code 'PHASE' -Message "APP_LAUNCHED|$port"
         $ready = $false
         $launchStart = [DateTime]::UtcNow
@@ -1392,18 +1461,22 @@ if ($cmdLower -eq 'watch') {
         }
     }
 } else {
-    $allowed = switch ($cmdLower) {
-        'start' { @('--gui', '--nogui') }
-        'build-overlay' { @('--force') }
-        'prompt' { @('on','off','status') }
-        { $_ -in @('stop','status','shortcut','update','help') } { @() }
-        default { throw "Unknown command: $SubCommand. Use agy-zh help." }
+    if ($cmdLower -eq 'proxy') {
+        if ($RestArgs.Count -gt 1) { throw 'Usage: agy-zh proxy <status|off|URL>' }
+    } else {
+        $allowed = switch ($cmdLower) {
+            'start' { @('--gui', '--nogui') }
+            'build-overlay' { @('--force') }
+            'prompt' { @('on','off','status') }
+            { $_ -in @('stop','status','shortcut','update','help') } { @() }
+            default { throw "Unknown command: $SubCommand. Use agy-zh help." }
+        }
+        foreach ($arg in $RestArgs) { if ($arg -notin $allowed) { throw "Unsupported argument: $arg" } }
     }
-    foreach ($arg in $RestArgs) { if ($arg -notin $allowed) { throw "Unsupported argument: $arg" } }
 }
 if ($SubCommand -eq 'prompt' -and $RestArgs.Count -gt 1) { throw 'Usage: agy-zh prompt <on|off|status>' }
 if ($SubCommand -eq 'help') {
-    Write-Host 'agy-zh [start|stop|status|prompt <on|off|status>|build-overlay [--force]|update|shortcut] [--lang <code>]'
+    Write-Host 'agy-zh [start|stop|status|prompt <on|off|status>|proxy <status|off|URL>|build-overlay [--force]|update|shortcut] [--lang <code>]'
     Write-Host 'agy-zh --doctor [--lang <code>]  只读检查客户端、CDP、词库缓存和语言插件'
     Write-Host 'Languages: zh-CN zh-TW ja ko es fr de ru pt-BR (default: zh-CN)'
     return
@@ -1496,6 +1569,31 @@ switch ($cmdLower) {
             }
         }
     }
+    'proxy' {
+        $act = if ($RestArgs.Count -gt 0) { $RestArgs[0] } else { 'status' }
+        switch ($act.ToLowerInvariant()) {
+            'status' {
+                $pv = Get-AgyProxy
+                if ($pv) {
+                    Write-Host ((Resolve-ZhText '\u4ee3\u7406\u914d\u7f6e: \u5df2\u542f\u7528 (') + $pv + ')')
+                } else {
+                    Write-Host (Resolve-ZhText '\u4ee3\u7406\u914d\u7f6e: \u672a\u914d\u7f6e\uff08\u53ef\u6267\u884c agy-zh proxy http://127.0.0.1:7890\uff09')
+                }
+                Write-Host ((Resolve-ZhText '\u914d\u7f6e\u6587\u4ef6: ') + $ProxyConfig)
+            }
+            'off' {
+                Set-AgyProxy -Value ''
+                Write-Host "$TagOk $(Resolve-ZhText '\u5df2\u5173\u95ed\u4ee3\u7406\u914d\u7f6e\u3002')"
+            }
+            default {
+                if (-not (Test-AgyProxyUrl $act)) {
+                    throw ((Resolve-ZhText '\u4ee3\u7406\u5730\u5740\u65e0\u6548: ') + $act + (Resolve-ZhText '\uff08\u793a\u4f8b: http://127.0.0.1:7890\uff0c\u652f\u6301 http/https/socks5\uff09'))
+                }
+                Set-AgyProxy -Value $act
+                Write-Host "$TagOk $((Resolve-ZhText '\u4ee3\u7406\u5df2\u914d\u7f6e: ') + $act)"
+            }
+        }
+    }
     'shortcut' {
         New-ZhShortcut
     }
@@ -1514,6 +1612,8 @@ switch ($cmdLower) {
         Write-Host "$(Resolve-ZhText '\u539f\u7248\u5165\u53e3 (\u7eaf\u51c0\u82f1\u6587): ') $(if ($orig) { $orig } else { Resolve-ZhText '\u672a\u68c0\u6d4b\u5230 Antigravity.exe' })"
         Write-Host "$(Resolve-ZhText '\u4e2d\u6587\u5165\u53e3 (\u53cc\u6548\u8054\u52a8): ') $(if ($lnkList.Count -gt 0) { $lnkList -join '; ' } else { Resolve-ZhText '\u672a\u521b\u5efa\uff08\u53ef\u8fd0\u884c agy-zh shortcut \u751f\u6210\uff09' })"
         Write-Host (Resolve-ZhText '\u672c\u5730 CDP \u6ce8\u5165\u5f15\u64ce  : \u5185\u7f6e\u7eaf PowerShell \u811a\u672c\u5f15\u64ce\uff08\u65e0 .exe \u4e8c\u8fdb\u5236\uff0c\u96f6\u8bef\u62a5\uff09')
+        $proxyDisplay = Get-AgyProxy
+        Write-Host "$(Resolve-ZhText '\u4ee3\u7406\u914d\u7f6e           : ') $(if ($proxyDisplay) { $proxyDisplay } else { Resolve-ZhText '\u672a\u914d\u7f6e' })"
         Write-Host "$(Resolve-ZhText '\u589e\u5f3a\u6c49\u5316\u8986\u76d6\u811a\u672c   : ') $(if (Test-Path $OverlayJs) { "$(Resolve-ZhText '\u5df2\u5c31\u7eea ')($OverlayJs)" } else { Resolve-ZhText '\u672a\u751f\u6210\uff08\u53ef\u8fd0\u884c agy-zh build-overlay \u751f\u6210\uff09' })"
         Write-Host "$(Resolve-ZhText '\u4e2d\u6587\u601d\u8003\u63d0\u793a\u8bcd\u63d2\u4ef6 : ') $(if (Test-Path (Join-Path $PluginDir 'plugin.json')) { "$(Resolve-ZhText '\u5df2\u5b89\u88c5 ')($PluginDir)" } else { Resolve-ZhText '\u672a\u5b89\u88c5' })"
         Write-Host "$(Resolve-ZhText '\u63d0\u793a\u8bcd\u5f53\u524d\u5f00\u5173\u72b6\u6001 : ') $(if ($st) { Resolve-ZhText '\u5df2\u5f00\u542f (enabled: true)' } else { Resolve-ZhText '\u5df2\u5173\u95ed (enabled: false\uff0c\u539f\u7248\u5165\u53e3\u7eaf\u51c0)' })"
