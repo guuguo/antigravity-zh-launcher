@@ -17,12 +17,13 @@
         . (Join-Path $SourceRoot 'lib\options.ps1')
         $options = Read-AgyOptions -Arguments $args -Switches @('--update-engine','-UpdateEngine','--no-shortcut','-NoShortcut','--dry-run','-DryRun')
         if ($options.Help) {
-            Write-Host 'install.ps1 [--lang <code>] [--update-engine] [--no-shortcut] [--dry-run]'
+            Write-Host 'install.ps1 [--lang <code>] [--proxy <url>] [--update-engine] [--no-shortcut] [--dry-run]'
             Write-Host ("Languages: zh-CN zh-TW ja ko es fr de ru pt-BR. Default: zh-CN / Antigravity " + [regex]::Unescape('\u4e2d\u6587'))
             return
         }
         $SelfUpdate = $env:AGY_ZH_SELF_UPDATE -eq '1'
         $Lang = $options.Lang
+        $Proxy = $options.Proxy
         $UpdateEngine = $options.updateengine -or ($env:AGY_ZH_UPDATE_ENGINE -eq '1')
         $NoShortcut = $SelfUpdate -or $options.noshortcut -or ($env:AGY_ZH_NO_SHORTCUT -eq '1')
         function Get-SourceFile {
@@ -44,7 +45,7 @@
         $PluginName = $meta.pluginName
         $PluginDir = Join-Path $ConfigDir "plugins\$PluginName"
         if ($options.dryrun) {
-            Write-Host "[dry-run] $Lang -> $($meta.appName); CLI: $BinDir; plugin: $PluginDir; shortcut: $(-not $NoShortcut)"
+            Write-Host "[dry-run] $Lang -> $($meta.appName); CLI: $BinDir; plugin: $PluginDir; shortcut: $(-not $NoShortcut); proxy: $(if ($Proxy) { $Proxy } else { '(not set)' })"
             return
         }
         if ([Environment]::OSVersion.Platform -ne [PlatformID]::Win32NT) { throw 'Use install.sh on macOS. install.ps1 requires Windows.' }
@@ -76,6 +77,10 @@
             & $PsExe -NoProfile -ExecutionPolicy Bypass -File $AgyZhPs1 --lang $Lang prompt off
             if ($LASTEXITCODE -ne 0) { throw "Prompt configuration failed ($LASTEXITCODE)." }
             Copy-Item -Force (Join-Path $SourceRoot 'release.json') (Join-Path $AssetRoot 'release.json')
+            if ($Proxy) {
+                & $PsExe -NoProfile -ExecutionPolicy Bypass -File $AgyZhPs1 --lang $Lang proxy $Proxy
+                if ($LASTEXITCODE -ne 0) { throw "Proxy configuration failed ($LASTEXITCODE)." }
+            }
         }
         if (-not $NoShortcut) {
             & $PsExe -NoProfile -ExecutionPolicy Bypass -File $AgyZhPs1 --lang $Lang shortcut

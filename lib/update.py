@@ -8,9 +8,18 @@ import subprocess
 import sys
 import tempfile
 import time
-from urllib.request import urlopen
+import urllib.request
 
 REPO_RAW = 'https://raw.githubusercontent.com/guuguo/antigravity-zh-launcher/main'
+
+
+def proxy_url(root):
+    try:
+        config = json.loads((root / 'config.json').read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return ''
+    value = config.get('proxy') if isinstance(config, dict) else None
+    return value if isinstance(value, str) else ''
 
 
 def version(value):
@@ -32,7 +41,12 @@ def update(root, language, automatic=False):
         return False
     stamp.touch()
     base = os.environ.get('AGY_ZH_REPO_RAW', REPO_RAW).rstrip('/')
-    with urlopen(base + '/release.json', timeout=3 if automatic else 15) as response:
+    proxy = proxy_url(root)
+    if proxy:
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({'http': proxy, 'https': proxy}))
+    else:
+        opener = urllib.request.build_opener()
+    with opener.open(base + '/release.json', timeout=3 if automatic else 15) as response:
         release_bytes = response.read()
     release = json.loads(release_bytes)
     latest = version(release['version'])
@@ -61,7 +75,7 @@ def update(root, language, automatic=False):
             expected = files[name]
             if not isinstance(expected, str) or not re.fullmatch('[a-f0-9]{64}', expected):
                 raise ValueError('发布文件摘要无效：' + name)
-            with urlopen(base + '/' + name, timeout=20) as response:
+            with opener.open(base + '/' + name, timeout=20) as response:
                 body = response.read()
             if sha256(body).hexdigest() != expected:
                 raise ValueError('发布文件校验失败：' + name)

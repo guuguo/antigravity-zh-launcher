@@ -75,12 +75,26 @@
 curl -fsSL https://raw.githubusercontent.com/guuguo/antigravity-zh-launcher/main/install.sh | bash
 ```
 
-> **Linux 说明**：需已安装官方 Antigravity 桌面版；脚本会自动探测 `~/Antigravity-x64`、`/opt/Antigravity`、`/usr/share/antigravity` 等目录（也可用 `AGY_ZH_APP_DIR` 指定）。图标转换可选依赖 ImageMagick。桌面入口生成在 `~/.local/share/applications/`。如需经代理联网，可 `HTTPS_PROXY=http://127.0.0.1:7890 agy-zh start`。
+> **Linux 说明**：需已安装官方 Antigravity 桌面版；脚本会自动探测 `~/Antigravity-x64`、`/opt/Antigravity`、`/usr/share/antigravity` 等目录（也可用 `AGY_ZH_APP_DIR` 指定）。图标转换可选依赖 ImageMagick。桌面入口生成在 `~/.local/share/applications/`。如需经代理联网，安装时加 `--proxy http://127.0.0.1:7890`，或安装后执行 `agy-zh proxy http://127.0.0.1:7890`。
 
 **Windows（PowerShell 运行）：**
 ```powershell
 irm https://raw.githubusercontent.com/guuguo/antigravity-zh-launcher/main/install.ps1 | iex
 ```
+
+### 配置代理（三平台原生支持）
+
+**macOS / Linux：**
+```bash
+curl -fsSL https://raw.githubusercontent.com/guuguo/antigravity-zh-launcher/main/install.sh | bash -s -- --proxy http://127.0.0.1:7890
+```
+
+**Windows PowerShell：**
+```powershell
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/guuguo/antigravity-zh-launcher/main/install.ps1))) --proxy http://127.0.0.1:7890
+```
+
+> 代理配置会持久保存：启动 Antigravity 与自动更新下载均经该代理，支持 `http://`、`https://`、`socks5://`（暂不支持账号密码认证）。安装后可用 `agy-zh proxy status` 查看、`agy-zh proxy <url>` 修改、`agy-zh proxy off` 关闭。
 
 ### 安装其他语言入口（以日语 `ja` 为例，9 国语言可同时并存）
 
@@ -122,6 +136,7 @@ curl -fsSL https://raw.githubusercontent.com/guuguo/antigravity-zh-launcher/main
 agy-zh update                # 立即检查并更新启动器、词库与已安装的语言插件
 agy-zh status                # 查看当前本地化状态与进程信息
 agy-zh prompt on|off|status  # 单独开关或查看 AI 语言规则插件
+agy-zh proxy <url|off|status> # 配置、关闭或查看启动代理（http/https/socks5）
 agy-zh build-overlay --force # 强制重新构建最新覆盖词库脚本
 ```
 
@@ -135,7 +150,7 @@ curl -fsSL https://raw.githubusercontent.com/guuguo/antigravity-zh-launcher/main
 & ([scriptblock]::Create((irm https://raw.githubusercontent.com/guuguo/antigravity-zh-launcher/main/uninstall.ps1))) --lang zh-CN --purge
 ```
 
-本地仓库安装/卸载同样支持：`bash install.sh --lang zh-CN`、`bash uninstall.sh --lang zh-CN --purge`（附加参数：`--no-shortcut`、`--update-engine`、`--dry-run`、`--help`；Windows 亦兼容 `-Lang`、`-NoShortcut`、`-UpdateEngine`、`-DryRun`）。
+本地仓库安装/卸载同样支持：`bash install.sh --lang zh-CN`、`bash uninstall.sh --lang zh-CN --purge`（附加参数：`--proxy <url>`、`--no-shortcut`、`--update-engine`、`--dry-run`、`--help`；Windows 亦兼容 `-Lang`、`-Proxy`、`-NoShortcut`、`-UpdateEngine`、`-DryRun`）。
 
 ---
 

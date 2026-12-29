@@ -14,8 +14,18 @@ function Invoke-AgyUpdate {
         }
         [IO.File]::WriteAllText($stamp, '')
         $base = if ($env:AGY_ZH_REPO_RAW) { $env:AGY_ZH_REPO_RAW.TrimEnd('/') } else { 'https://raw.githubusercontent.com/guuguo/antigravity-zh-launcher/main' }
+        $proxy = ''
+        $proxyConfig = Join-Path $Root 'config.json'
+        if (Test-Path -LiteralPath $proxyConfig -PathType Leaf) {
+            try {
+                $proxyData = Get-Content -Raw -Encoding UTF8 -LiteralPath $proxyConfig | ConvertFrom-Json
+                if ($null -ne $proxyData.proxy -and $proxyData.proxy -is [string]) { $proxy = $proxyData.proxy }
+            } catch {}
+        }
         $timeout = if ($Automatic) { 3 } else { 15 }
-        $releaseText = (Invoke-WebRequest -UseBasicParsing -Uri "$base/release.json" -TimeoutSec $timeout).Content
+        $releaseRequest = @{ UseBasicParsing = $true; Uri = "$base/release.json"; TimeoutSec = $timeout }
+        if ($proxy) { $releaseRequest['Proxy'] = $proxy }
+        $releaseText = (Invoke-WebRequest @releaseRequest).Content
         $release = $releaseText | ConvertFrom-Json
         if ($release.version -notmatch '^\d+\.\d+\.\d+$') { throw '无效的发布版本号' }
         $localPath = Join-Path $Root 'release.json'
@@ -46,7 +56,9 @@ function Invoke-AgyUpdate {
         foreach ($name in $required) {
             $target = Join-Path $stage $name
             New-Item -ItemType Directory -Force (Split-Path -Parent $target) | Out-Null
-            Invoke-WebRequest -UseBasicParsing -Uri "$base/$name" -OutFile $target -TimeoutSec 20
+            $downloadArgs = @{ UseBasicParsing = $true; Uri = "$base/$name"; OutFile = $target; TimeoutSec = 20 }
+            if ($proxy) { $downloadArgs['Proxy'] = $proxy }
+            Invoke-WebRequest @downloadArgs
             if ((Get-FileHash -Algorithm SHA256 $target).Hash.ToLowerInvariant() -cne $release.files.$name) {
                 throw "发布文件校验失败：$name"
             }

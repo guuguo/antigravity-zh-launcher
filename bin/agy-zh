@@ -49,6 +49,7 @@ CONFIG_DIR="${GEMINI_CONFIG_DIR:-$HOME/.gemini/config}"
 CONFIG_FILE="$CONFIG_DIR/config.json"
 PLUGIN_DIR="$CONFIG_DIR/plugins/$PLUGIN_NAME"
 DATA_DIR="${AGY_ZH_DATA_DIR:-$HOME/.local/bin}"
+PROXY_CONFIG="${AGY_ZH_PROXY_CONFIG:-$ASSET_ROOT/config.json}"
 OVERLAY_URL="${AGY_ZH_OVERLAY_URL:-https://raw.githubusercontent.com/yuexps/Antigravity-Hans/main/resources/antigravity-hans-overlay.js}"
 BASE_OVERLAY_FILE="$DATA_DIR/antigravity-hans-overlay.base.js"
 if [[ "$OS" == "Linux" ]]; then
@@ -66,6 +67,95 @@ else
   PID_FILE="$LOG_DIR/$COMMAND_NAME-cdp.pid"
 fi
 export AGY_LANGUAGE_NAME="$APP_NAME"
+
+read_proxy_config() {
+  [[ -f "$PROXY_CONFIG" ]] || return 0
+  python3 - "$PROXY_CONFIG" <<'PY' 2>/dev/null || true
+import json
+import sys
+try:
+    with open(sys.argv[1], encoding='utf-8') as f:
+        value = json.load(f).get('proxy', '')
+    if isinstance(value, str):
+        print(value)
+except Exception:
+    pass
+PY
+}
+
+validate_proxy_url() {
+  python3 - "$1" <<'PY'
+import sys
+import urllib.parse
+try:
+    u = urllib.parse.urlparse(sys.argv[1])
+except Exception:
+    sys.exit(1)
+if (u.scheme not in ('http', 'https', 'socks5') or not u.hostname or u.port is None
+        or u.username is not None or u.password is not None
+        or u.path not in ('', '/') or u.query or u.fragment):
+    sys.exit(1)
+PY
+}
+
+write_proxy_config() {
+  local value="$1"
+  python3 - "$PROXY_CONFIG" "$value" <<'PY'
+import json
+import os
+import sys
+import tempfile
+path, value = sys.argv[1], sys.argv[2]
+data = {}
+if os.path.isfile(path):
+    try:
+        with open(path, encoding='utf-8') as f:
+            data = json.load(f)
+        if not isinstance(data, dict):
+            data = {}
+    except Exception:
+        data = {}
+if value:
+    data['proxy'] = value
+else:
+    data.pop('proxy', None)
+os.makedirs(os.path.dirname(path) or '.', exist_ok=True)
+fd, tmp = tempfile.mkstemp(prefix='.config.', suffix='.tmp', dir=os.path.dirname(path) or '.')
+with os.fdopen(fd, 'w', encoding='utf-8') as f:
+    json.dump(data, f, ensure_ascii=False, indent=2)
+    f.write('\n')
+os.replace(tmp, path)
+PY
+}
+
+cmd_proxy() {
+  local action="${1:-status}"
+  [[ $# -le 1 ]] || { echo "[错误] 用法: agy-zh proxy <status|off|URL>" >&2; exit 1; }
+  case "$action" in
+    status)
+      local current
+      current="$(read_proxy_config)"
+      if [[ -n "$current" ]]; then
+        echo "代理配置: 已启用 ($current)"
+      else
+        echo "代理配置: 未配置（可执行 agy-zh proxy http://127.0.0.1:7890）"
+      fi
+      echo "配置文件: $PROXY_CONFIG"
+      ;;
+    off)
+      write_proxy_config ""
+      echo "[成功] 已关闭代理配置。"
+      ;;
+    *)
+      if ! validate_proxy_url "$action"; then
+        echo "[错误] 代理地址无效: $action（示例: http://127.0.0.1:7890，支持 http/https/socks5）" >&2
+        exit 1
+      fi
+      write_proxy_config "$action"
+      echo "[成功] 代理已配置: $action"
+      ;;
+  esac
+}
 
 resolve_self_path() {
   local src="${BASH_SOURCE[0]}"
@@ -680,8 +770,13 @@ def acquire_port():
     if not os.path.isfile(main_exe):
         raise RuntimeError(f"未找到可执行文件: {main_exe}")
     print(f"[信息] 正在启动 {app_name} 调试会话 (端口 {port})...")
+    proxy = (os.environ.get("AGY_ZH_PROXY") or os.environ.get("HTTPS_PROXY") or os.environ.get("https_proxy")
+             or os.environ.get("HTTP_PROXY") or os.environ.get("http_proxy") or "")
+    launch_args = [main_exe, f"--remote-debugging-port={port}", "--remote-debugging-address=127.0.0.1"]
+    if proxy:
+        launch_args += [f"--proxy-server={proxy}", "--proxy-bypass-list=localhost;127.0.0.1;::1"]
     subprocess.Popen(
-        [main_exe, f"--remote-debugging-port={port}", "--remote-debugging-address=127.0.0.1"],
+        launch_args,
         stdin=subprocess.DEVNULL,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
@@ -872,6 +967,18 @@ cmd_start() {
       echo "[错误] 未检测到 Antigravity.app（请确认已安装至 /Applications 或 ~/Applications）。" >&2
     fi
     exit 1
+  fi
+
+  local proxy_value
+  proxy_value="$(read_proxy_config)"
+  if [[ -n "$proxy_value" ]]; then
+    export AGY_ZH_PROXY="$proxy_value"
+    export HTTP_PROXY="$proxy_value" HTTPS_PROXY="$proxy_value" ALL_PROXY="$proxy_value"
+    export http_proxy="$proxy_value" https_proxy="$proxy_value" all_proxy="$proxy_value"
+    export NO_PROXY="${NO_PROXY:-localhost,127.0.0.1,::1}"
+    export no_proxy="${no_proxy:-$NO_PROXY}"
+  else
+    export AGY_ZH_PROXY=""
   fi
 
   local update_status=0
@@ -1096,6 +1203,13 @@ cmd_status() {
   fi
 
   echo "本地 CDP 注入引擎  : 内置纯脚本引擎（无第三方二进制，零误报）"
+  local current_proxy
+  current_proxy="$(read_proxy_config)"
+  if [[ -n "$current_proxy" ]]; then
+    echo "代理配置           : 已启用 ($current_proxy)"
+  else
+    echo "代理配置           : 未配置"
+  fi
   if [[ -f "$OVERLAY_FILE" ]]; then
     echo "界面本地化覆盖脚本   : 已就绪 ($OVERLAY_FILE)"
   else
@@ -1136,6 +1250,8 @@ agy-zh - Antigravity 多语言无损界面与语言提示词联动启动器
   agy-zh --doctor            只读检查客户端、CDP、词库缓存和语言插件
   agy-zh prompt <on|off|status>
                              手动开启、关闭或查询中文思考提示词插件状态
+  agy-zh proxy <status|off|URL>
+                             查看、关闭或配置启动代理（支持 http/https/socks5）
   agy-zh build-overlay [--force]
                              重新拉取词库或刷新增强汉化脚本
   agy-zh shortcut            生成所选语言的独立应用入口（macOS .app / Linux .desktop）
@@ -1173,6 +1289,10 @@ main() {
     prompt)
       shift || true
       cmd_prompt "$@"
+      ;;
+    proxy)
+      shift || true
+      cmd_proxy "$@"
       ;;
     update)
       [[ $# -eq 1 ]] || { echo "[错误] update 不接受位置参数" >&2; exit 1; }
