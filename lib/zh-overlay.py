@@ -208,6 +208,11 @@ if (element.closest('[data-testid="user-input-step"], [data-testid="side-questio
 if (element.closest('[data-testid="user-message-bubble"], [data-testid="user-message-content"], [data-testid="side-question-followup-user"], .agy-user-bubble, .agy-user-bubble-frame')) {
   return true;
 }"""
+    user_skip_243_anchor_core = """// 跳过用户输入（保留悬浮操作栏按钮如复制与撤销）
+if (element.closest('[data-testid="user-input-step"], [data-testid="side-question-followup-user"], [aria-label="User message"], [aria-label="用户消息"]') &&
+    !element.closest('[data-testid="user-message-actions"]')) {
+  return true;
+}"""
     js = replace_first_match(
         js,
         [
@@ -216,6 +221,10 @@ if (element.closest('[data-testid="user-message-bubble"], [data-testid="user-mes
         ]
         + [
             (indent_lines(user_skip_236_anchor_core, indent), indent_lines(user_skip_236_patched_core, indent))
+            for indent in ("    ", "  ")
+        ]
+        + [
+            (indent_lines(user_skip_243_anchor_core, indent), indent_lines(user_skip_236_patched_core, indent))
             for indent in ("    ", "  ")
         ],
         "user_input_skip",
@@ -256,11 +265,9 @@ if (agentResponse) {
     )
 
     # 4. 在 cleanup 中清理标题复检定时器
-    cleanup_anchor = """    flushScheduler?.cancel();
-    restoreIdeNlsMessages();
+    cleanup_anchor = """    restoreIdeNlsMessages();
     removePreferenceSync?.();"""
-    cleanup_patched = """    flushScheduler?.cancel();
-    clearTitleTimers();
+    cleanup_patched = """    clearTitleTimers();
     restoreIdeNlsMessages();
     removePreferenceSync?.();"""
     js = replace_once(js, cleanup_anchor, cleanup_patched, "cleanup_timers")
@@ -515,6 +522,9 @@ except AnchorError as exc:
 # Keep the current settings additions even when unrelated legacy anchors drift.
 # zh-CN defers to this upstream overlay instead of running the shared UI layer.
 settings_keys = (
+    'Configure what the agent can do in local and remote conversations.',
+    'This Computer', 'Remote', 'Turbo', 'Controls permissions for remote conversations.',
+    'Advanced', 'Input Box', 'Send message', 'Choose which key sends a message in the chat composer.',
     'API Keys', 'Gemini API Key', 'Enter API key', 'Gemini Models',
     'Claude and GPT models', 'Weekly Limit Remaining', 'Five Hour Limit Remaining',
     'your Google AI Studio key',

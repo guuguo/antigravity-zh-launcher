@@ -63,7 +63,10 @@ class LauncherTests(unittest.TestCase):
         for path in sorted(ROOT.rglob('*.ps1')):
             with self.subTest(path=path.relative_to(ROOT)):
                 data = path.read_bytes()
-                if not data.decode('utf-8-sig').isascii():
+                if path.name in ('install.ps1', 'uninstall.ps1'):
+                    self.assertFalse(data.startswith(b'\xef\xbb\xbf'), f'{path.name} must not have a UTF-8 BOM')
+                    self.assertTrue(data.decode('ascii').isascii(), f'{path.name} must remain pure ASCII')
+                elif not data.decode('utf-8-sig').isascii():
                     self.assertTrue(data.startswith(b'\xef\xbb\xbf'))
 
     def test_doctor_powershell_51_and_help_default(self):
@@ -238,7 +241,7 @@ class LauncherTests(unittest.TestCase):
             self.run_command('bash', launcher, 'build-overlay', env=env)
             def doctor():
                 return self.run_command('bash', launcher, '--doctor', env=env, ok=False).stdout
-            self.assertIn('与本地词库、模板及上游缓存一致（agy-zh-v9）', doctor())
+            self.assertIn('与本地词库、模板及上游缓存一致（agy-zh-v10）', doctor())
             overlay = home / 'antigravity-hans-overlay.js'
             overlay.write_text(overlay.read_text().replace('// original', '// damaged'))
             self.assertIn('缺失、损坏或与本地词库及引擎版本不一致', doctor())
@@ -303,7 +306,7 @@ class LauncherTests(unittest.TestCase):
         self.assertNotRegex((ROOT / 'lib/zh-overlay.ps1').read_text(), r'\$[A-Za-z0-9_:]+\?\.')
         self.assertIn('Write-Warning', (ROOT / 'lib/zh-overlay.ps1').read_text())
         self.assertIn('side-question-followup-user', (ROOT / 'lib/zh-overlay.ps1').read_text())
-        self.assertIn('agy-zh-v9', ps1)
+        self.assertIn('agy-zh-v10', ps1)
         shortcut_fn = re.search(r'function New-ZhShortcut\s*\{(.*?)\n\}', ps1, re.S)
         self.assertIsNotNone(shortcut_fn)
         self.assertIn('powershell.exe', shortcut_fn.group(1))
@@ -538,17 +541,37 @@ const antigravityContainerSelector = [
             '[data-testid="user-input-step"], [aria-label="User message"], [aria-label="用户消息"]',
             '[data-testid="user-input-step"], [data-testid="side-question-followup-user"], [aria-label="User message"], [aria-label="用户消息"]',
         )
+        modular_243_base = modular_base.replace(
+            """  // 跳过用户输入
+  if (element.closest('[data-testid="user-input-step"], [aria-label="User message"], [aria-label="用户消息"]')) {
+    return true;
+  }""",
+            """  // 跳过用户输入（保留悬浮操作栏按钮如复制与撤销）
+  if (element.closest('[data-testid="user-input-step"], [data-testid="side-question-followup-user"], [aria-label="User message"], [aria-label="用户消息"]') &&
+      !element.closest('[data-testid="user-message-actions"]')) {
+    return true;
+  }""",
+        ).replace(
+            """    flushScheduler?.cancel();
+    restoreIdeNlsMessages();""",
+            """    flushScheduler?.cancel();
+    for (const [id, entry] of pendingBridgeCalls) {
+      clearTimeout(entry.timer);
+    }
+    restoreIdeNlsMessages();""",
+        )
         with tempfile.TemporaryDirectory(prefix='agy-layouts-') as tmp:
-            for name, content in [('legacy', legacy_base), ('modular', modular_base), ('modular_236', modular_236_base)]:
+            for name, content in [('legacy', legacy_base), ('modular', modular_base), ('modular_236', modular_236_base), ('modular_243', modular_243_base)]:
                 base = Path(tmp, f'{name}-base.js')
                 out = Path(tmp, f'{name}-out.js')
                 base.write_text(content, encoding='utf-8')
-                res = self.run_command('python3', str(ROOT / 'lib/zh-overlay.py'), str(base), str(out), 'agy-zh-v9', 'true')
+                res = self.run_command('python3', str(ROOT / 'lib/zh-overlay.py'), str(base), str(out), 'agy-zh-v10', 'true')
                 self.assertNotIn('[警告]', res.stderr)
                 built = out.read_text(encoding='utf-8')
                 self.assertIn('syncChineseConversationTitles', built)
+                self.assertIn('clearTitleTimers();', built)
                 self.assertIn('[data-testid="home-greeting"]', built)
-                if name == 'modular_236':
+                if name in ('modular_236', 'modular_243'):
                     self.assertIn('[data-testid="side-question-followup-user"]', built)
                 self.run_command('node', '--check', str(out))
                 full = Path(tmp, f'{name}-full.js')
@@ -575,7 +598,10 @@ const fs = require('node:fs'), vm = require('node:vm'), assert = require('node:a
 const context = vm.createContext({window:{}, document:{}});
 vm.runInContext(fs.readFileSync(process.argv[1], 'utf8'), context);
 const phrases = JSON.parse(fs.readFileSync('locales/zh-CN.json', 'utf8')).phrases;
-for (const key of ['API Keys', 'Gemini API Key', 'Enter API key', 'Gemini Models',
+for (const key of ['Configure what the agent can do in local and remote conversations.',
+  'This Computer', 'Remote', 'Turbo', 'Controls permissions for remote conversations.',
+  'Advanced', 'Input Box', 'Send message', 'Choose which key sends a message in the chat composer.',
+  'API Keys', 'Gemini API Key', 'Enter API key', 'Gemini Models',
   'Claude and GPT models', 'Weekly Limit Remaining', 'Five Hour Limit Remaining',
   'your Google AI Studio key', 'to use Gemini models at API pricing for chats on this computer.']) {
   assert.equal(context.window.testTranslate(key), phrases[key], key);
@@ -628,7 +654,7 @@ assert.equal(context.window.__antigravityI18nInstalled, undefined);
             self.assertEqual(base.read_text(encoding='utf-8'), cached_text)
             overlay = data_dir / 'antigravity-hans-overlay.js'
             overlay_text = overlay.read_text(encoding='utf-8')
-            self.assertIn('agy-zh-v9', overlay_text)
+            self.assertIn('agy-zh-v10', overlay_text)
             self.assertIn('// cached-sentinel', overlay_text)
             self.run_command('node', '--check', str(overlay))
 

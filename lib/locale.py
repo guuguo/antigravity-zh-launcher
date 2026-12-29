@@ -6,7 +6,7 @@ import subprocess
 import sys
 
 root = pathlib.Path(__file__).resolve().parent.parent
-OVERLAY_VERSION = 'agy-zh-v9'
+OVERLAY_VERSION = 'agy-zh-v10'
 
 
 def render_layer(template, locale):

@@ -1,5 +1,11 @@
 ﻿$ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
+foreach ($noBom in @('install.ps1','uninstall.ps1')) {
+    $bytes = [IO.File]::ReadAllBytes((Join-Path $root $noBom))
+    if ($bytes.Length -ge 3 -and $bytes[0] -eq 0xEF -and $bytes[1] -eq 0xBB -and $bytes[2] -eq 0xBF) {
+        throw "$noBom must not have a UTF-8 BOM"
+    }
+}
 foreach ($file in @('install.ps1','uninstall.ps1','bin/agy-zh.ps1','lib/options.ps1','lib/locale.ps1','lib/zh-overlay.ps1','lib/doctor.ps1','lib/update.ps1','tests/update.test.ps1','tests/powershell.test.ps1')) {
     $tokens = $null; $errors = $null
     $null = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $root $file), [ref]$tokens, [ref]$errors)
@@ -36,6 +42,7 @@ $localeLibText = Get-Content -Raw -Encoding UTF8 (Join-Path $root 'lib/locale.ps
 if ($localeLibText -match '\?\.') { throw 'PS7 null-conditional regression in lib/locale.ps1' }
 $zhOverlayLibText = Get-Content -Raw -Encoding UTF8 (Join-Path $root 'lib/zh-overlay.ps1')
 if ($zhOverlayLibText -match '\$[A-Za-z0-9_:]+\?\.') { throw 'PS7 null-conditional regression in lib/zh-overlay.ps1' }
+if ($zhOverlayLibText -notmatch 'user-message-actions') { throw 'Missing 2.43 user-message-actions anchor in lib/zh-overlay.ps1' }
 . (Join-Path $root 'lib/options.ps1')
 foreach ($lang in @('zh-CN','zh-TW','ja','ko','es','fr','de','ru','pt-BR')) {
     $result = Read-AgyOptions -Arguments @('--lang',$lang,'--dry-run') -Switches @('--dry-run')
@@ -69,7 +76,7 @@ try {
     . (Join-Path $root 'lib/locale.ps1')
     . (Join-Path $root 'lib/zh-overlay.ps1')
     $BaseOverlayJs = Join-Path $tempRoot 'base.js'
-    $OverlayVersion = 'agy-zh-v9'
+    $OverlayVersion = 'agy-zh-v10'
     [IO.File]::WriteAllText($BaseOverlayJs, ('window.__antigravityZhPatchInstalled = true;' + (' ' * 1100)))
     foreach ($Lang in @('zh-CN','zh-TW','ja','ko','es','fr','de','ru','pt-BR')) {
         $OverlayJs = Join-Path $tempRoot ($Lang + '.js')
@@ -97,7 +104,10 @@ const fs = require('node:fs'), vm = require('node:vm'), assert = require('node:a
 const context = vm.createContext({window:{}, document:{}});
 vm.runInContext(fs.readFileSync(process.argv[1], 'utf8'), context);
 const phrases = JSON.parse(fs.readFileSync(process.argv[2], 'utf8')).phrases;
-for (const key of ['API Keys', 'Gemini API Key', 'Enter API key', 'Gemini Models',
+for (const key of ['Configure what the agent can do in local and remote conversations.',
+  'This Computer', 'Remote', 'Turbo', 'Controls permissions for remote conversations.',
+  'Advanced', 'Input Box', 'Send message', 'Choose which key sends a message in the chat composer.',
+  'API Keys', 'Gemini API Key', 'Enter API key', 'Gemini Models',
   'Claude and GPT models', 'Weekly Limit Remaining', 'Five Hour Limit Remaining',
   'your Google AI Studio key', 'to use Gemini models at API pricing for chats on this computer.']) {
   assert.equal(context.window.testTranslate(key), phrases[key], key);

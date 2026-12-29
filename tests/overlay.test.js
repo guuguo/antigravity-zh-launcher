@@ -67,10 +67,14 @@ function inject(f, code) {
   return locale;
 }
 for (const code of Object.keys(index)) {
-  const keys = ['API Keys', 'Gemini API Key', 'Enter API key', 'Gemini Models',
+  const keys = ['Configure what the agent can do in local and remote conversations.',
+    'This Computer', 'Remote', 'Turbo', 'Controls permissions for remote conversations.',
+    'Advanced', 'Input Box', 'Send message', 'Choose which key sends a message in the chat composer.',
+    'API Keys', 'Gemini API Key', 'Enter API key', 'Gemini Models',
     'Claude and GPT models', 'Weekly Limit Remaining', 'Five Hour Limit Remaining',
     'your Google AI Studio key', 'to use Gemini models at API pricing for chats on this computer.'];
   const labels = keys.map(key => text(key));
+  const computer = text('This computer');
   const duration = {
     'zh-CN': '1小时', 'zh-TW': '1 小時', ja: '1 時間', ko: '1시간',
     es: '1 hora', fr: '1\u00a0heure', de: '1 Stunde', ru: '1 час', 'pt-BR': '1 hora'
@@ -79,9 +83,10 @@ for (const code of Object.keys(index)) {
   const fiveHour = text('You have used some of your 5-hour limit, it will fully refresh in 1 hour.');
   const unsupported = text('You have used some of your weekly limit, it will fully refresh in 1 hour plus an unknown delay.');
   const user = text(weekly.nodeValue, new Element('div', {'data-testid':'user-message-bubble'}));
-  const f = fixture([...labels, weekly, fiveHour, unsupported, user]);
+  const f = fixture([...labels, computer, weekly, fiveHour, unsupported, user]);
   const locale = inject(f, code);
   labels.forEach((node, i) => assert.equal(node.nodeValue, locale.phrases[keys[i]]));
+  assert.equal(computer.nodeValue, locale.phrases['This Computer']);
   assert.equal(weekly.nodeValue, locale.phrases.__pat_weekly_limit_refresh.replace('{0}', duration), code);
   assert.equal(fiveHour.nodeValue, locale.phrases.__pat_five_hour_limit_refresh.replace('{0}', duration), code);
   assert.equal(user.nodeValue, 'You have used some of your weekly limit, it will fully refresh in 1 hour.');

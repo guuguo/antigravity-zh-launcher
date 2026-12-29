@@ -172,7 +172,7 @@ function Find-OriginalExe {
 
 $InstallRoot = if ($PSScriptRoot) { Split-Path -Parent $PSScriptRoot } elseif ($env:LOCALAPPDATA) { Join-Path $env:LOCALAPPDATA 'antigravity-zh-launcher' } else { '.' }
 $LogsDir     = Join-Path $InstallRoot 'logs'
-$OverlayVersion = 'agy-zh-v9'
+$OverlayVersion = 'agy-zh-v10'
 $CdpPortCandidates = 58321..58325
 if ($script:RawArgs -contains '--doctor') {
     $checkout = Split-Path -Parent $PSScriptRoot

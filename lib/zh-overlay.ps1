@@ -282,11 +282,20 @@ function Ensure-EnhancedOverlay {
             '  return true;',
             '}'
         ) -join "`n")
+        $userSkip243AnchorCore = Resolve-OverlayUnicode (@(
+            '// \u8df3\u8fc7\u7528\u6237\u8f93\u5165\uff08\u4fdd\u7559\u60ac\u6d6e\u64cd\u4f5c\u680f\u6309\u94ae\u5982\u590d\u5236\u4e0e\u64a4\u9500\uff09',
+            'if (element.closest(''[data-testid="user-input-step"], [data-testid="side-question-followup-user"], [aria-label="User message"], [aria-label="\u7528\u6237\u6d88\u606f"]'') &&',
+            '    !element.closest(''[data-testid="user-message-actions"]'')) {',
+            '  return true;',
+            '}'
+        ) -join "`n")
         $js = Replace-FirstMatch -Text $js -Variants @(
             @{ Target = (Add-LineIndent -Text $userSkipAnchorCore -Indent '    '); Replacement = (Add-LineIndent -Text $userSkipPatchedCore -Indent '    ') },
             @{ Target = (Add-LineIndent -Text $userSkipAnchorCore -Indent '  ');   Replacement = (Add-LineIndent -Text $userSkipPatchedCore -Indent '  ') },
             @{ Target = (Add-LineIndent -Text $userSkip236AnchorCore -Indent '    '); Replacement = (Add-LineIndent -Text $userSkip236PatchedCore -Indent '    ') },
-            @{ Target = (Add-LineIndent -Text $userSkip236AnchorCore -Indent '  ');   Replacement = (Add-LineIndent -Text $userSkip236PatchedCore -Indent '  ') }
+            @{ Target = (Add-LineIndent -Text $userSkip236AnchorCore -Indent '  ');   Replacement = (Add-LineIndent -Text $userSkip236PatchedCore -Indent '  ') },
+            @{ Target = (Add-LineIndent -Text $userSkip243AnchorCore -Indent '    '); Replacement = (Add-LineIndent -Text $userSkip236PatchedCore -Indent '    ') },
+            @{ Target = (Add-LineIndent -Text $userSkip243AnchorCore -Indent '  ');   Replacement = (Add-LineIndent -Text $userSkip236PatchedCore -Indent '  ') }
         ) -Label 'user_input_skip'
 
         $agentRespAnchorCore = Resolve-OverlayUnicode (@(
@@ -319,7 +328,7 @@ function Ensure-EnhancedOverlay {
             @{ Target = "`n  '.antigravity-welcome-container',";   Replacement = "`n  '.antigravity-welcome-container',`n  '[data-testid=""home-greeting""]'," }
         ) -Label 'container_sel'
 
-        $js = Replace-Once -Text $js -Target "    flushScheduler?.cancel();`n    restoreIdeNlsMessages();`n    removePreferenceSync?.();" -Replacement "    flushScheduler?.cancel();`n    clearTitleTimers();`n    restoreIdeNlsMessages();`n    removePreferenceSync?.();" -Label 'cleanup_timers'
+        $js = Replace-Once -Text $js -Target "    restoreIdeNlsMessages();`n    removePreferenceSync?.();" -Replacement "    clearTitleTimers();`n    restoreIdeNlsMessages();`n    removePreferenceSync?.();" -Label 'cleanup_timers'
 
         $restoreTarget = @(
             '  function restoreOriginals() {',
@@ -492,6 +501,9 @@ function Ensure-EnhancedOverlay {
 
     # zh-CN keeps the upstream overlay; preserve current settings additions on legacy-anchor fallback.
     $settingsKeys = @(
+        'Configure what the agent can do in local and remote conversations.',
+        'This Computer', 'Remote', 'Turbo', 'Controls permissions for remote conversations.',
+        'Advanced', 'Input Box', 'Send message', 'Choose which key sends a message in the chat composer.',
         'API Keys', 'Gemini API Key', 'Enter API key', 'Gemini Models',
         'Claude and GPT models', 'Weekly Limit Remaining', 'Five Hour Limit Remaining',
         'your Google AI Studio key',
